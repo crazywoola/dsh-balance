@@ -229,4 +229,52 @@ describe('usage Host route', () => {
       pricingOverrides: [{ provider: 'deepseek', model: 'deepseek-v4-flash', cacheMissUsdPerMillion: 1 }],
     })).toThrow('完整')
   })
+
+  it('aggregates a parent with a SQLite-archived /side branch and a seeded subagent without double-counting', async () => {
+    const parent = makeSession()
+    const parentEvents = parent.events
+    const childEvents = [
+      ...parentEvents,
+      event('step/start', { turn: 2, step: 0 }, 3, '2026-08-17T00:00:10Z'),
+      event('request/header', { header: { config: { provider: 'deepseek', model: 'deepseek-v4-flash' } }, reason: 'resume' }, 4, '2026-08-17T00:00:10Z'),
+      event('assistant/message', { turn: 2, step: 0, message: {}, usage: { inputTokens: 100, outputTokens: 20 } }, 5, '2026-08-17T00:00:11Z'),
+    ]
+    const sideId = SessionId('side-branch')
+    const subagentId = SessionId('subagent-session')
+    const close = vi.fn(async () => {})
+    const open = vi.fn(async (id: string) => {
+      if (id === parent.header.id) return { inheritedEventCount: 0, read: async () => ({ events: parentEvents }), close }
+      if (id === sideId || id === subagentId) {
+        return { inheritedEventCount: parentEvents.length, read: async () => ({ events: childEvents }), close }
+      }
+      throw new Error(`unexpected session ${id}`)
+    })
+    let handler!: (req: IncomingMessage, res: ServerResponse) => Promise<void>
+    const ctx = {
+      credentials: { resolve: vi.fn() },
+      sessionPersistence: {
+        // Official SQLite list() includes idle-archived sessions; UsageReader still goes through open()+read().
+        list: async () => [
+          { header: parent.header, revision: 'sqlite-hot', eventCount: parentEvents.length },
+          { header: { ...parent.header, id: sideId, isSeeded: true, parentSession: parent.header.id, origin: 'side' as const }, revision: 'sqlite-archived', eventCount: childEvents.length },
+          { header: { ...parent.header, id: subagentId, isSeeded: true, parentSession: parent.header.id, origin: 'subagent' as const, delegationDepth: 1 }, revision: 'sqlite-hot', eventCount: childEvents.length },
+        ],
+        open,
+      },
+      webServer: { register: ({ path, handler: route }: { path: string; handler: typeof handler }) => {
+        if (path === '/dsh-balance/api/usage') handler = route
+      } },
+      effect: (factory: () => unknown) => factory(),
+      logger: { warn: vi.fn() },
+    } as unknown as Context
+    apply(ctx, { apiKeyRef: 'DEEPSEEK_API_KEY', baseUrl: 'https://api.deepseek.com', timeoutMs: 1000, cacheMs: 0, allowRemote: false })
+    const res = response()
+    await handler({ method: 'GET', url: '/dsh-balance/api/usage?timeZone=UTC', headers: { host: '127.0.0.1' } } as IncomingMessage, res.result)
+    expect(res.value()).toMatchObject({
+      ok: true,
+      coverage: { readSessions: 3, skippedSessions: 0 },
+      summary: { totals: { requests: 3, inputTokens: 1_000_200, outputTokens: 1_000_040 } },
+    })
+    expect(close).toHaveBeenCalledTimes(3)
+  })
 })

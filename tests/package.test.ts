@@ -52,7 +52,7 @@ describe('published package metadata', () => {
     }
   })
 
-  it.each(['0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-rc.1', '0.2.3'])('allows the host DSH %s peers under standard semver rules', (version) => {
+  it.each(['0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3', '0.2.3-rc.1', '0.2.3'])('allows the host DSH %s peers under standard semver rules', (version) => {
     for (const [name, range] of dshPeers) {
       expect(satisfies(version, range), name).toBe(true)
     }
@@ -65,6 +65,19 @@ describe('published package metadata', () => {
     }
     for (const version of ['4.0.4', '5.0.0']) {
       expect(satisfies(version, range), version).toBe(false)
+    }
+  })
+
+
+  it('accepts React 18 and 19 hosts without dropping React 18', () => {
+    for (const name of ['react', 'react-dom'] as const) {
+      const range = packageJson.peerDependencies?.[name] ?? ''
+      for (const version of ['18.2.0', '18.3.1', '19.0.0', '19.2.0', '19.3.1']) {
+        expect(satisfies(version, range), `${name}@${version}`).toBe(true)
+      }
+      for (const version of ['17.0.2', '18.1.0', '20.0.0']) {
+        expect(satisfies(version, range), `${name}@${version}`).toBe(false)
+      }
     }
   })
 

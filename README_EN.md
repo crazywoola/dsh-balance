@@ -36,9 +36,9 @@ The composer readout follows the current session’s provider and model. The Set
 
 ## Compatibility
 
-Plugin `0.14.2` supports DSH **`>=0.2.1-rc.3 <1.0.0-0`** and requires Node.js **24.9+**. DSH includes prereleases in its install and startup checks. Versions in this range require no exemption. The DSH peer ranges explicitly include `0.2.2` prereleases starting at `0.2.2-rc.1` and `0.2.3` prereleases starting at `0.2.3-alpha.1`, so package managers can resolve them under standard semver rules. The Cordis peer range is `^4.0.5`. Development dependencies are pinned to DSH `0.2.2-rc.1` and Cordis `~4.1.0` for reproducible builds.
+Plugin `0.16.1` supports DSH **`>=0.2.1-rc.3 <1.0.0-0`** and requires Node.js **24.9+**. DSH includes prereleases in its install and startup checks. Versions in this range require no exemption. The DSH peer ranges explicitly include `0.2.2` prereleases starting at `0.2.2-rc.1` and `0.2.3` prereleases starting at `0.2.3-alpha.1` (confirmed to admit `0.2.3-alpha.3`), so package managers can resolve them under standard semver rules. The Cordis peer range is `^4.0.5`. The React / React DOM peer range is `^18.2.0 || ^19.0.0`, so the plugin can load on DSH 0.2.2 (React 18) and DSH 0.2.3 (React 19). Development dependencies remain pinned to DSH `0.2.2-rc.1`, Cordis `~4.1.0`, and React 18 for reproducible builds, without dropping React 18 hosts.
 
-Installation and startup were verified with the web profile on DSH `0.2.1-rc.3` and `0.2.2-rc.5`. For DSH `0.2.1-rc.2`, use plugin `0.11.0`. For DSH `0.2.0-rc.2`, use plugin `0.10.2`.
+Installation and startup were verified with the web profile on DSH `0.2.1-rc.3` and `0.2.2-rc.5`. Compatibility with DSH `0.2.3-alpha.3` is covered by peer/semver tests, API checks, and session-billing fixtures (a full GUI start was not run in this environment). For DSH `0.2.1-rc.2`, use plugin `0.11.0`. For DSH `0.2.0-rc.2`, use plugin `0.10.2`.
 
 To install from source, build and pack it locally, then pass the generated `.tgz` path to `dsh plugin --profile web add /absolute/path/to/package.tgz` and restart Harness:
 
@@ -47,7 +47,7 @@ pnpm install --frozen-lockfile
 pnpm pack
 ```
 
-Usage reads the current read-only session handles and excludes fork-inherited events using `inheritedEventCount`. The conversation tab refreshes when token usage changes or a turn finishes.
+Usage reads current read-only `SessionPersistence` handles — including the official SQLite session store and idle-archived sessions after they are reopened — and uses `inheritedEventCount` to exclude events a fork, subagent, or `/side` sidebar branch inherited from its parent, so that usage is not double-counted. The conversation tab refreshes when token usage changes or a turn finishes.
 
 Global statistics skip sessions that the current dsh cannot read, such as unsupported historical formats or damaged logs, and show how many sessions were excluded. Partial summaries are retried on the next refresh; unchanged successful sessions reuse compact usage records while failed sessions are retried. An unreadable selected session, or a collection where every session fails to read, still reports an error instead of showing zero usage.
 
@@ -197,7 +197,7 @@ The preview uses no real credentials. Use `?page=session` for the conversation u
 
 A **Usage Statistics** entry below **Plugins** in the native sidebar opens a standalone page. It defaults to all providers and all time, with provider/date-range filters and breakdowns by provider, model, session, and day. Native `sidebar.panellist` and `main` slots keep navigation, collapsed sidebar behavior, and active styling consistent with Harness. Plugin surfaces use Harness theme colors and radii.
 
-Usage includes completed messages and failed, retried, or cancelled attempts with a reported stream usage sample. The final sample wins within an attempt; retry boundaries count separate calls. Inherited fork events are excluded. Open statistics refresh every 15 seconds and on focus/visibility return, without polling hidden pages. Manual refresh also populates the normal revision cache. Unknown prices remain unpriced.
+Usage includes completed messages and failed, retried, or cancelled attempts with a reported stream usage sample. The final sample wins within an attempt; retry boundaries count separate calls. Inherited fork, subagent, and `/side` branch events are excluded. Open statistics refresh every 15 seconds and on focus/visibility return, without polling hidden pages. Manual refresh also populates the normal revision cache. Unknown prices remain unpriced.
 
 Run `pnpm preview` and open `?page=usage` (or `?page=usage&lang=en&theme=dark`) to inspect the fixture page.
 
