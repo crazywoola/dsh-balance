@@ -275,6 +275,11 @@ export const balanceStyles = `
 .dsh-balance-dock-advice-toggle:hover { color: var(--dsw-alias-label-secondary); }
 .dsh-balance-dock-advice-toggle:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; border-radius: 4px; }
 .dsh-advice-dock { margin-top: 4px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 18px; white-space: normal; }
+.dsh-advice-guidance { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dsh-advice-guidance p { margin: 0; }
+.dsh-advice-hint { color: var(--ledger-muted, var(--dsw-alias-label-secondary, #686b70)); }
+.dsh-advice-dock.dsh-advice-guidance { gap: 4px; }
+.dsh-advice-dock .dsh-balance-refresh { min-height: 28px; padding: 0 8px; font-size: 11px; }
 .dsh-advice-note { color: var(--dsw-alias-label-dimmed, var(--dsw-alias-label-tertiary)); font-size: 10px; }
 .dsh-advice-card { min-width: 0; border: .5px solid var(--ledger-line); border-radius: var(--dsw-radius-lg, 12px); padding: 20px; background: var(--ledger-paper); display: flex; flex-direction: column; gap: 10px; }
 .dsh-advice-card-head .dsh-balance-heading { font-size: 16px; }

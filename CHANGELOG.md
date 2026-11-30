@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-11-30
+
+### Changed
+- [UX] Advisor empty and unavailable states now include a short next step — why estimates are missing, try refresh, or open Usage — plus a refresh button, instead of only a status line. zh, zh-TW, and en stay in sync. Retrying the estimate sends `refresh=1` so the Host re-reads the session.
+
 ## [0.16.1] - 2026-11-30
 
 ### Fixed
@@ -102,7 +107,8 @@ for features, patch for fixes). Full notes for each version are on the
 ### Added
 - Tokener usage statistics; support DSH `0.2.1-rc.5`.
 
-[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.16.1...HEAD
+[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/crazywoola/dsh-balance/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/crazywoola/dsh-balance/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/crazywoola/dsh-balance/compare/v0.15.4...v0.16.0
 [0.15.4]: https://github.com/crazywoola/dsh-balance/compare/v0.15.3...v0.15.4

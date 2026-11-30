@@ -39,6 +39,19 @@ const loadBalance = async (refresh, signal, provider = 'deepseek') => {
 }
 const loadAdvice = async () => {
   await new Promise(resolve => setTimeout(resolve, 200))
+  const adviceState = params.get('advice')
+  if (adviceState === 'error') return { ok: false, code: 'UPSTREAM_UNAVAILABLE', message: '' }
+  if (adviceState === 'empty' || adviceState === 'unpriced') {
+    const unpriced = adviceState === 'unpriced'
+    return {
+      ok: true, estimateOnly: true, sessionId: 'preview', fetchedAt, currentPeriod: 'peak', nextChangeAt: null,
+      sampleSize: 0, sampleLimit: 8, tokenShape: null, alternatives: [],
+      coverage: unpriced
+        ? { status: 'unpriced', pricedRequests: 0, unpricedRequests: 3, requests: 3, catalog: [] }
+        : { status: 'empty', pricedRequests: 0, unpricedRequests: 0, requests: 0, catalog: [] },
+      caveats: unpriced ? ['estimate-not-a-bill', 'no-priced-sample', 'unpriced-omitted'] : ['estimate-not-a-bill', 'no-priced-sample'],
+    }
+  }
   const estimate = (provider, model, costUsd, costCny, period = 'peak') => ({ provider, model, costUsd, ...(costCny === undefined ? {} : { costCny }), combinedCny: costUsd === null ? costCny ?? null : costUsd * 7.2 + (costCny ?? 0), period, pricingVersion: '2026-11' })
   return { ok: true, estimateOnly: true, sessionId: 'preview', fetchedAt, currentPeriod: 'peak', nextChangeAt: new Date(Date.now() + 3_600_000).toISOString(),
     sampleSize: 8, sampleLimit: 8, tokenShape: { inputTokens: 123456, outputTokens: 7890, cacheReadTokens: 1234567, cacheWriteTokens: 0 },

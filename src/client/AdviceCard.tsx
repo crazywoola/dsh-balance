@@ -8,6 +8,7 @@ export interface AdviceLoadOptions {
   sessionId: string
   provider?: string
   model?: string
+  forceRefresh?: boolean
 }
 
 export interface AdviceCardProps {
@@ -45,10 +46,43 @@ function CostText({ estimate, locale, usdToCny, t }: { estimate: Pick<AdviceEsti
   return <strong className="dsh-advice-cost">{parts.map((part, index) => <span key={index}>{index > 0 ? ' · ' : ''}<span className="dsh-advice-amount">{part}</span></span>)}</strong>
 }
 
+/** Hint for a successful response that still has no current-period estimate. */
+export function adviceMissingHintKey(advice: Pick<AdviceSuccess, 'coverage' | 'sampleSize' | 'now'>): 'advice.emptyHint' | 'advice.unpricedHint' {
+  if (advice.coverage.status === 'unpriced') return 'advice.unpricedHint'
+  if (advice.now === undefined && advice.sampleSize > 0) return 'advice.unpricedHint'
+  return 'advice.emptyHint'
+}
+
+function RefreshButton({ loading, onRefresh, t }: { loading: boolean; onRefresh: () => void; t: AdviceCardProps['t'] }) {
+  return (
+    <button type="button" className="dsh-balance-refresh" disabled={loading} onClick={onRefresh}>
+      {loading ? t('advice.loading') : t('advice.refresh')}
+    </button>
+  )
+}
+
+function AdviceNextStep({ compact, title, hint, loading, onRefresh, t }: {
+  compact: boolean
+  title: string
+  hint: string
+  loading: boolean
+  onRefresh: () => void
+  t: AdviceCardProps['t']
+}) {
+  return (
+    <div className={`${compact ? 'dsh-advice-dock' : 'dsh-balance-status'} dsh-advice-guidance`} role="status">
+      <p>{title}</p>
+      <p className="dsh-advice-hint">{hint}</p>
+      <RefreshButton loading={loading} onRefresh={onRefresh} t={t} />
+    </div>
+  )
+}
+
 /** Session-shaped next-turn estimates. Prompt text is never requested or rendered. */
 export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny = null, compact = false }: AdviceCardProps) {
   const [result, setResult] = useState<AdviceApiResponse>()
   const [loading, setLoading] = useState(true)
+  const [refreshNonce, setRefreshNonce] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,6 +91,7 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
       sessionId,
       ...(provider === undefined ? {} : { provider }),
       ...(model === undefined ? {} : { model }),
+      ...(refreshNonce > 0 ? { forceRefresh: true } : {}),
     }, controller.signal).then((value) => {
       if (!controller.signal.aborted) setResult(value)
     }).catch(() => {
@@ -65,23 +100,52 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => { controller.abort() }
-  }, [loadAdvice, sessionId, provider, model])
+  }, [loadAdvice, sessionId, provider, model, refreshNonce])
 
   const locale = t('locale.tag')
+  const onRefresh = () => { setRefreshNonce(value => value + 1) }
   if (loading && result === undefined) {
     return <p className={compact ? 'dsh-advice-dock' : 'dsh-balance-status'} role="status">{t('advice.loading')}</p>
   }
   if (result === undefined || !result.ok) {
-    return <p className={compact ? 'dsh-advice-dock' : 'dsh-balance-status'} role="status">{t('advice.unavailable')}</p>
+    return (
+      <AdviceNextStep
+        compact={compact}
+        title={t('advice.unavailable')}
+        hint={t('advice.unavailableHint')}
+        loading={loading}
+        onRefresh={onRefresh}
+        t={t}
+      />
+    )
   }
 
   return compact
-    ? <CompactAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} />
-    : <PanelAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} />
+    ? <CompactAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} loading={loading} onRefresh={onRefresh} />
+    : <PanelAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} loading={loading} onRefresh={onRefresh} />
 }
 
-function CompactAdvice({ advice, t, usdToCny, locale }: { advice: AdviceSuccess; t: AdviceCardProps['t']; usdToCny: number | null; locale: string }) {
-  const now = advice.now === undefined ? t('advice.noEstimate') : formatCost(advice.now, locale, usdToCny, t)
+function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
+  advice: AdviceSuccess
+  t: AdviceCardProps['t']
+  usdToCny: number | null
+  locale: string
+  loading: boolean
+  onRefresh: () => void
+}) {
+  if (advice.now === undefined) {
+    return (
+      <AdviceNextStep
+        compact
+        title={t('advice.noEstimate')}
+        hint={t(adviceMissingHintKey(advice))}
+        loading={loading}
+        onRefresh={onRefresh}
+        t={t}
+      />
+    )
+  }
+  const now = formatCost(advice.now, locale, usdToCny, t)
   const after = advice.afterChange === undefined ? undefined : formatCost(advice.afterChange, locale, usdToCny, t)
   const fresh = advice.fresh === undefined ? undefined : formatCost(advice.fresh, locale, usdToCny, t)
   const compactCost = advice.compact === undefined ? undefined : formatCost(advice.compact, locale, usdToCny, t)
@@ -112,7 +176,14 @@ function EstimateRow({ label, estimate, t, usdToCny, locale }: {
   )
 }
 
-function PanelAdvice({ advice, t, usdToCny, locale }: { advice: AdviceSuccess; t: AdviceCardProps['t']; usdToCny: number | null; locale: string }) {
+function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
+  advice: AdviceSuccess
+  t: AdviceCardProps['t']
+  usdToCny: number | null
+  locale: string
+  loading: boolean
+  onRefresh: () => void
+}) {
   const nextChange = advice.nextChangeAt === null ? undefined : formatClockTime(new Date(advice.nextChangeAt), locale)
   return (
     <section className="dsh-advice-card" aria-labelledby="dsh-advice-title">
@@ -133,7 +204,13 @@ function PanelAdvice({ advice, t, usdToCny, locale }: { advice: AdviceSuccess; t
           cacheWrite: displayTokens(advice.tokenShape.cacheWriteTokens, locale),
         })}</p>
       )}
-      {advice.now === undefined ? <p className="dsh-advice-meta">{t('advice.noEstimate')}</p> : <EstimateRow label={t('advice.now')} estimate={advice.now} t={t} usdToCny={usdToCny} locale={locale} />}
+      {advice.now === undefined ? (
+        <div className="dsh-advice-guidance" role="status">
+          <p className="dsh-advice-meta">{t('advice.noEstimate')}</p>
+          <p className="dsh-advice-meta dsh-advice-hint">{t(adviceMissingHintKey(advice))}</p>
+          <RefreshButton loading={loading} onRefresh={onRefresh} t={t} />
+        </div>
+      ) : <EstimateRow label={t('advice.now')} estimate={advice.now} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.afterChange === undefined ? null : <EstimateRow label={t('advice.afterChange')} estimate={advice.afterChange} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.fresh === undefined ? null : <EstimateRow label={t('advice.fresh')} estimate={advice.fresh} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.compact === undefined ? null : <EstimateRow label={t('advice.compact')} estimate={advice.compact} t={t} usdToCny={usdToCny} locale={locale} />}

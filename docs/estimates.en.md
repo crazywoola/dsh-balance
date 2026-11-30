@@ -15,7 +15,7 @@ Estimates use only this session’s **most recent 8 priced requests** (or all of
 
 The four medians are independent, so the synthetic “typical turn” may not match any single historical request. The next turn may also differ after compaction, a large paste, or vision input.
 
-If the session has no priced requests, the card explains that it cannot estimate. It does not show $0.
+If the session has no priced requests, the current model cannot be priced, or the estimate fails to load, the card and the composer dock explain why and suggest refreshing or opening Usage. They do not show $0.
 
 ## The four next steps
 
@@ -41,7 +41,7 @@ Plans, discounts, account-specific rates, or unrecorded historical price changes
 
 - The current session’s Usage tab, and the usage-page drill-down after you click a session name, both show the full estimate card.
 - The balance dock under the composer can expand the same estimate on demand; it stays collapsed by default.
-- Local read-only API: `GET /dsh-balance/api/advice?session=…` (`sessionId` is also accepted; optional `provider`, `model`, and repeated `compare=provider:model`). Loopback only; the payload never includes prompt or session text.
+- Local read-only API: `GET /dsh-balance/api/advice?session=…` (`sessionId` is also accepted; optional `provider`, `model`, `refresh=1`, and repeated `compare=provider:model`). Loopback only; the payload never includes prompt or session text.
 
 This version has **no** agent tool the model can call. A read-only `dsh_balance_advise` tool is still on the [roadmap](../ROADMAP.md). Until then, use the UI or the local HTTP route above.
 
@@ -51,4 +51,4 @@ Local preview (no credentials):
 pnpm preview
 ```
 
-Then open `?page=session` for the conversation usage view and advisor card, or `?page=usage` for the statistics overview and session drill-down. Add `&lang=en`, `&lang=zh-tw`, or `&theme=dark` as needed.
+Then open `?page=session` for the conversation usage view and advisor card, or `?page=usage` for the statistics overview and session drill-down. Add `&lang=en`, `&lang=zh-tw`, or `&theme=dark` as needed. Empty and error guidance: `&advice=empty`, `&advice=unpriced`, or `&advice=error`.

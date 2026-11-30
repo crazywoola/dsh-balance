@@ -1,9 +1,10 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { formatCostParts } from '../src/client/AdviceCard.tsx'
+import { AdviceCard, adviceMissingHintKey, formatCostParts } from '../src/client/AdviceCard.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
+import type { AdviceSuccess } from '../src/advice.ts'
 import { en } from '../src/client/locales.ts'
 
 const t: UsagePageProps['t'] = (key, values) => Object.entries(values ?? {}).reduce(
@@ -29,5 +30,88 @@ describe('advice card layout', () => {
     const overview = root.root.findAll(node => typeof node.type === 'function' && node.type.name === 'BillingOverview')[0]
     expect(overview?.props.loadAdvice).toBe(loadAdvice)
     act(() => { root.unmount() })
+  })
+})
+
+function emptyAdvice(overrides: Partial<AdviceSuccess> = {}): AdviceSuccess {
+  return {
+    ok: true,
+    estimateOnly: true,
+    sessionId: 'session-a',
+    fetchedAt: '2026-11-30T10:00:00.000Z',
+    currentPeriod: 'off-peak',
+    nextChangeAt: null,
+    sampleSize: 0,
+    sampleLimit: 8,
+    tokenShape: null,
+    alternatives: [],
+    coverage: { requests: 0, pricedRequests: 0, freeRequests: 0, unpricedRequests: 0, status: 'empty', catalog: [] },
+    caveats: ['estimate-not-a-bill', 'no-priced-sample'],
+    ...overrides,
+  }
+}
+
+describe('advice empty and unavailable guidance', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('maps missing-estimate coverage to the matching hint key', () => {
+    expect(adviceMissingHintKey(emptyAdvice())).toBe('advice.emptyHint')
+    expect(adviceMissingHintKey(emptyAdvice({
+      coverage: { requests: 3, pricedRequests: 0, freeRequests: 0, unpricedRequests: 3, status: 'unpriced', catalog: [] },
+    }))).toBe('advice.unpricedHint')
+    expect(adviceMissingHintKey(emptyAdvice({
+      sampleSize: 2,
+      coverage: { requests: 2, pricedRequests: 2, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [] },
+    }))).toBe('advice.unpricedHint')
+  })
+
+  it('explains a failed load and retries with forceRefresh', async () => {
+    const loadAdvice = vi.fn()
+      .mockResolvedValueOnce({ ok: false, code: 'UPSTREAM_UNAVAILABLE', message: '' })
+      .mockResolvedValueOnce(emptyAdvice())
+    let root!: ReturnType<typeof create>
+    await act(async () => {
+      root = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t }))
+    })
+    const first = JSON.stringify(root.toJSON())
+    expect(first).toContain(t('advice.unavailable'))
+    expect(first).toContain(t('advice.unavailableHint'))
+    expect(first).toContain(t('advice.refresh'))
+    const button = root.root.findByType('button')
+    await act(async () => { button.props.onClick() })
+    expect(loadAdvice).toHaveBeenCalledTimes(2)
+    expect(loadAdvice.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'session-a' })
+    expect(loadAdvice.mock.calls[0]?.[0]).not.toHaveProperty('forceRefresh')
+    expect(loadAdvice.mock.calls[1]?.[0]).toMatchObject({ sessionId: 'session-a', forceRefresh: true })
+    const retried = JSON.stringify(root.toJSON())
+    expect(retried).toContain(t('advice.emptyHint'))
+    expect(retried).not.toContain(t('advice.unavailable'))
+    act(() => { root.unmount() })
+  })
+
+  it('explains a missing priced sample and offers refresh on the card and dock', async () => {
+    const loadAdvice = vi.fn().mockResolvedValue(emptyAdvice())
+    let card!: ReturnType<typeof create>
+    let dock!: ReturnType<typeof create>
+    await act(async () => {
+      card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t }))
+      dock = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t, compact: true }))
+    })
+    for (const root of [card, dock]) {
+      const body = JSON.stringify(root.toJSON())
+      expect(body).toContain(t('advice.noEstimate'))
+      expect(body).toContain(t('advice.emptyHint'))
+      expect(body).toContain(t('advice.refresh'))
+    }
+    const unpriced = emptyAdvice({
+      coverage: { requests: 3, pricedRequests: 0, freeRequests: 0, unpricedRequests: 3, status: 'unpriced', catalog: [] },
+      caveats: ['estimate-not-a-bill', 'no-priced-sample', 'unpriced-omitted'],
+    })
+    loadAdvice.mockResolvedValue(unpriced)
+    const button = card.root.findByType('button')
+    await act(async () => { button.props.onClick() })
+    expect(JSON.stringify(card.toJSON())).toContain(t('advice.unpricedHint'))
+    act(() => { card.unmount(); dock.unmount() })
   })
 })

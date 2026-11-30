@@ -98,6 +98,7 @@ async function loadAdvice(options: AdviceLoadOptions, signal: AbortSignal): Prom
   const params = new URLSearchParams({ session: options.sessionId })
   if (options.provider !== undefined) params.set('provider', options.provider)
   if (options.model !== undefined) params.set('model', options.model)
+  if (options.forceRefresh === true) params.set('refresh', '1')
   const response = await fetch(`${ADVICE_ROUTE}?${params.toString()}`, {
     method: 'GET',
     headers: { accept: 'application/json' },
