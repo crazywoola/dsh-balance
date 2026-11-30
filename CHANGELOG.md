@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-11-30
+
+### Fixed
+- [Stability] DSH 0.2.3 compatibility pass against `0.2.3-alpha.3`: confirmed existing peer ranges admit this prerelease under standard semver; expanded the React / React DOM peer range to `^18.2.0 || ^19.0.0` so DSH 0.2.3 (React 19) hosts are accepted without dropping DSH 0.2.2 / React 18. Added fixtures so forked, SubAgent, and `/side` sidebar-branch sessions are not double-counted with their parent, and so SQLite-backed snapshots — including idle-archived forks — are still read through `SessionPersistence` with inherited events excluded. Development pins stay on DSH `0.2.2-rc.1` and React 18.
+
 ## [0.16.0] - 2026-11-28
 
 ### Added
@@ -97,7 +102,8 @@ for features, patch for fixes). Full notes for each version are on the
 ### Added
 - Tokener usage statistics; support DSH `0.2.1-rc.5`.
 
-[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/crazywoola/dsh-balance/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/crazywoola/dsh-balance/compare/v0.15.4...v0.16.0
 [0.15.4]: https://github.com/crazywoola/dsh-balance/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/crazywoola/dsh-balance/compare/v0.15.2...v0.15.3

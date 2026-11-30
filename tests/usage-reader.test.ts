@@ -74,3 +74,54 @@ describe('bounded usage reads', () => {
     expect(close).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('SQLite-backed session snapshots', () => {
+  it('reads an official-store snapshot, including an archived seeded fork, and still excludes inherited events', async () => {
+    // Models @deepseek-ai/dsh-session-persistence-sqlite@0.2.3-alpha.3:
+    // list()/stat() include idle-archived sessions without rehydration; open()+read()
+    // restores payloads and still reports inheritedEventCount on the handle.
+    const parentId = 'parent-session'
+    const forkId = 'archived-side-branch'
+    const parentEvents = [
+      { seq: 0, time: at, type: 'request/header', data: { header: { config: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+      { seq: 1, time: at, type: 'step/start', data: { turn: 1, step: 0 } },
+      { seq: 2, time: at, type: 'assistant/message', data: { turn: 1, step: 0, message: {}, usage: { inputTokens: 10, outputTokens: 2 } } },
+    ] as unknown as SessionEvent[]
+    const forkEvents = [
+      ...parentEvents,
+      { seq: 3, time: at + 1_000, type: 'step/start', data: { turn: 2, step: 0 } },
+      { seq: 4, time: at + 1_000, type: 'request/header', data: { header: { config: { provider: 'deepseek', model: 'deepseek-v4-flash' } } } },
+      { seq: 5, time: at + 1_001, type: 'assistant/message', data: { turn: 2, step: 0, message: {}, usage: { inputTokens: 40, outputTokens: 5 } } },
+    ] as unknown as SessionEvent[]
+
+    const close = vi.fn(async () => {})
+    const open = vi.fn(async (id: string) => {
+      if (id === parentId) return { inheritedEventCount: 0, read: async () => ({ events: parentEvents }), close }
+      if (id === forkId) return { inheritedEventCount: parentEvents.length, read: async () => ({ events: forkEvents }), close }
+      throw new Error(`unexpected session ${id}`)
+    })
+    const reader = new UsageReader({ open } as unknown as SessionPersistence)
+    const parentSnap = snapshot(parentId, 'sqlite-hot')
+    const forkSnap = {
+      ...snapshot(forkId, 'sqlite-archived'),
+      header: { id: forkId, isSeeded: true, origin: 'side', parentSession: parentId },
+      eventCount: forkEvents.length,
+    } as unknown as SessionPersistenceSnapshot
+
+    const [parent, fork] = await Promise.all([
+      reader.read(parentSnap, false),
+      reader.read(forkSnap, false),
+    ])
+    expect(parent.records).toHaveLength(1)
+    expect(parent.records[0]).toMatchObject({ sessionId: parentId, inputTokens: 10, outputTokens: 2 })
+    expect(fork.records).toHaveLength(1)
+    expect(fork.records[0]).toMatchObject({ sessionId: forkId, turn: 2, inputTokens: 40, outputTokens: 5 })
+    expect(aggregateBillingRecords([parent, fork], { timeZone: 'UTC' }).summary.totals).toMatchObject({
+      requests: 2,
+      inputTokens: 50,
+      outputTokens: 7,
+    })
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(close).toHaveBeenCalledTimes(2)
+  })
+})

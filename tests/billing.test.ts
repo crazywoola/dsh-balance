@@ -287,6 +287,35 @@ describe('Harness attempt settlements and cross-session totals', () => {
     }
     expect(summary.bySession).toHaveLength(3)
   })
+
+  it('does not double-count 0.2.2 subagent forks, spawned subagents, or 0.2.3 /side branches with the parent', () => {
+    const parent = [requestHeader(0, '2026-08-17T00:00:00Z'), stepStart(1), assistant(2, { inputTokens: 10, outputTokens: 2 })]
+    // Seeded SubAgent / AgentTeam child (0.2.2-rc.2): copies the parent prefix, then continues.
+    const subagentFork = [...parent, stepStart(3, 2), requestHeader(4, '2026-08-17T00:00:10Z'), assistant(5, { inputTokens: 30, outputTokens: 4 }, 2)]
+    // Experimental /side sidebar branch (0.2.3-alpha.3): origin "side", same inherited cut.
+    const sideBranch = [...parent, stepStart(3, 2), requestHeader(4, '2026-08-17T00:00:20Z'), assistant(5, { inputTokens: 40, outputTokens: 5 }, 2)]
+    // Spawned subagent (isSeeded false): no inherited prefix, only its own calls.
+    const spawned = [requestHeader(0, '2026-08-17T00:01:00Z'), stepStart(1), assistant(2, { inputTokens: 50, outputTokens: 6 })]
+    const sources = [
+      { sessionId: 'parent', title: 'Parent', inheritedEventCount: 0, events: parent },
+      { sessionId: 'subagent-fork', title: 'Subagent', inheritedEventCount: parent.length, events: subagentFork },
+      { sessionId: 'side-branch', title: 'Side', inheritedEventCount: parent.length, events: sideBranch },
+      { sessionId: 'spawned-subagent', title: 'Spawned', inheritedEventCount: 0, events: spawned },
+    ]
+    const { summary } = aggregateBilling(sources, utcOptions)
+    expect(summary.totals).toMatchObject({ requests: 4, inputTokens: 130, outputTokens: 17, pricedRequests: 4, unpricedRequests: 0 })
+    expect(summary.bySession.map(row => [row.sessionId, row.title, row.requests, row.inputTokens])).toEqual([
+      ['parent', 'Parent', 1, 10],
+      ['side-branch', 'Side', 1, 40],
+      ['spawned-subagent', 'Spawned', 1, 50],
+      ['subagent-fork', 'Subagent', 1, 30],
+    ])
+    for (const rows of [summary.byProvider, summary.byModel, summary.bySession, summary.byDay, summary.byWeekdayHour]) {
+      expect(rows.reduce((sum, row) => sum + row.requests, 0)).toBe(summary.totals.requests)
+      expect(rows.reduce((sum, row) => sum + row.inputTokens, 0)).toBe(summary.totals.inputTokens)
+      expect(rows.reduce((sum, row) => sum + row.costUsd, 0)).toBeCloseTo(summary.totals.costUsd, 12)
+    }
+  })
 })
 
 
