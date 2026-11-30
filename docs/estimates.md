@@ -15,7 +15,7 @@
 
 四个桶的中位数是独立计算的，因此合成的「典型一轮」可能与任何单次历史请求都不完全相同。下轮实际用量也可能不同，例如上下文压缩、大段粘贴或视觉输入。
 
-没有已计费请求时，卡片会说明无法估算，而不会把费用显示为 $0。
+没有已计费请求、当前模型无法计价，或估算暂时加载失败时，卡片和余额条会说明原因，并提示重新估算或打开用量统计查看请求，而不会把费用显示为 $0。
 
 ## 四种下一步
 
@@ -41,7 +41,7 @@
 
 - 当前会话的「消费」页，以及用量统计里点击会话名后的下钻页，都会显示完整估算卡片。
 - 聊天框下方的余额条可按需展开同一估算，默认收起。
-- 本机只读接口：`GET /dsh-balance/api/advice?session=…`（也可用 `sessionId`；可选 `provider`、`model` 与重复的 `compare=provider:model`）。仅本机可访问，响应不含 prompt 或会话正文。
+- 本机只读接口：`GET /dsh-balance/api/advice?session=…`（也可用 `sessionId`；可选 `provider`、`model`、`refresh=1` 与重复的 `compare=provider:model`）。仅本机可访问，响应不含 prompt 或会话正文。
 
 本版本**没有**可供模型调用的 agent tool。只读的 `dsh_balance_advise` 仍在[路线图](../ROADMAP.md)中；在此之前，请使用上面的界面或本机 HTTP 接口。
 
@@ -51,4 +51,4 @@
 pnpm preview
 ```
 
-然后打开 `?page=session` 查看会话消费页与估算卡片，或 `?page=usage` 查看统计总览并下钻到某个会话。可加 `&lang=en`、`&lang=zh-tw`、`&theme=dark`。
+然后打开 `?page=session` 查看会话消费页与估算卡片，或 `?page=usage` 查看统计总览并下钻到某个会话。可加 `&lang=en`、`&lang=zh-tw`、`&theme=dark`。空态与失败引导可用 `&advice=empty`、`&advice=unpriced`、`&advice=error`。

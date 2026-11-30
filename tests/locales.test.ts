@@ -10,6 +10,13 @@ describe('client locales', () => {
     expect(Object.values(zh).every(Boolean)).toBe(true)
   })
 
+  it('preserves {placeholders} of the zh source in every English key', () => {
+    const names = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort()
+    for (const key of Object.keys(zh) as (keyof typeof zh)[]) {
+      expect(names(en[key]), key).toEqual(names(zh[key]))
+    }
+  })
+
   it('maps every API error code to a translated key', () => {
     const codes: DeepSeekApiErrorCode[] = [
       'UNSUPPORTED_PROVIDER',

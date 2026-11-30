@@ -159,7 +159,7 @@ providers:
 
 卡片对照四种下一步的费用：当前时段继续、等待下个峰谷切换、现在 `/compact`（摘要请求 + 压缩后首轮；摘要约 4,000 tokens，至多历史的四分之一），以及新开会话（全部未命中缓存），并显示继续本会话相对新开因缓存可节省的费用。也可对照本 Harness 已配置且可计价的其他官方模型。仅为估算，不会自动压缩或换模型。
 
-估算使用本会话最近 8 次已计费请求各 token 桶（未缓存输入 / 缓存读取 / 缓存写入 / 输出）的中位数，通过与用量统计相同的计价引擎计算。下轮实际用量可能不同，例如上下文压缩、大段粘贴或视觉输入。完整计算说明、峰谷规则和局限见 [估算是怎么算的](./docs/estimates.md)。
+估算使用本会话最近 8 次已计费请求各 token 桶（未缓存输入 / 缓存读取 / 缓存写入 / 输出）的中位数，通过与用量统计相同的计价引擎计算。下轮实际用量可能不同，例如上下文压缩、大段粘贴或视觉输入。没有已计价样本或估算加载失败时，卡片会说明原因，并提示重新估算或打开用量统计。完整计算说明、峰谷规则和局限见 [估算是怎么算的](./docs/estimates.md)。
 
 ![下轮费用估算卡片](./docs/dsh-advisor-card.png)
 
@@ -176,7 +176,7 @@ providers:
 
 - `src/providers.ts` 保存可在前后端共享的 provider 元数据；`src/balance.ts` 的 adapter 表只负责端点与响应解析，传输、错误分类和缓存由公共逻辑处理。
 - `GET /dsh-balance/api/balance?provider=StepFun` 查询 StepFun；省略 provider 保持 DeepSeek 兼容，`refresh=1` 绕过对应缓存。不支持的 provider 返回 `UNSUPPORTED_PROVIDER`。
-- `GET /dsh-balance/api/advice?session=…` 返回当前会话的下轮费用估算（也可用 `sessionId`）；可选 `provider`、`model` 与重复的 `compare=provider:model`。响应不含 prompt 内容。
+- `GET /dsh-balance/api/advice?session=…` 返回当前会话的下轮费用估算（也可用 `sessionId`）；可选 `provider`、`model`、`refresh=1` 与重复的 `compare=provider:model`。响应不含 prompt 内容。
 - 通过原生 `sidebar.panellist` 与 `main` 插槽接入侧栏和主页面，菜单、选中态、侧栏折叠和页面导航由 Harness 管理；插件使用 Harness 的颜色、圆角和布局变量，支持深浅色主题与窄屏。
 
 ## 开发

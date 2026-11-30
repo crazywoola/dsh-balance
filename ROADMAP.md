@@ -28,13 +28,15 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 1. ~~**DSH 0.2.3 compatibility pass.**~~ _(shipped v0.16.1)_ Peer ranges confirmed to admit `0.2.3-alpha.3`; React peers now include 19 without dropping 18; fixtures cover SubAgent forks, spawned subagents, `/side` sidebar branches, and SQLite-backed (including idle-archived) snapshots so inherited events are not double-counted. Leftover: optional bump of DSH dev pins / React 19 types, and a live GUI install/start check, listed below.  _(was #2, patch fix)_
 2. ~~**CI.**~~ _(shipped v0.15.1)_ GitHub Actions workflow running `pnpm check` on PRs and `main` (Node 24.22.x and 26.x), plus a release-tag job that verifies `package.json` version matches the tag.  _(was #3, patch chore)_
-3. **Catalog freshness check.** `scripts/check-prices.mjs` fetches the official DeepSeek (zh/en) and StepFun pricing pages, plus Tokener's machine-readable public catalog (`https://console.tokener.ai/api/public/v1/models`), and diffs against the tables in `src/billing.ts` / `src/tokener-pricing.ts`; optional scheduled workflow opens an issue on drift.  _(was #10, patch chore)_
+3. **Catalog freshness check.** `scripts/check-prices.mjs` fetches the official DeepSeek (zh/en) and StepFun pricing pages, plus Tokener's machine-readable public catalog (`https://console.tokener.ai/api/public/v1/models`), and diffs against the tables in `src/billing.ts` / `src/tokener-pricing.ts`; optional scheduled workflow opens an issue on drift. Note (2026-11-30): the live Tokener `catalogRevision` is now `sha256:89fc2c07a2083968b3c4d3af58ae0ebfae912cae7932e3873d647ec635211c61`, but models, rates, off-peak windows and holiday dates still match the v0.16.0 snapshot — do not ship a release for hash-only churn.  _(was #10, patch chore)_
 4. **npm publish on release** (blocked: needs an `NPM_TOKEN` repo secret or npm trusted publishing set up by the owner). Workflow publishes with provenance when a `v*` GitHub release is published.  _(was #16, patch chore)_
 5. **Bump DSH development pins to 0.2.3.** Optional follow-up to v0.16.1: move `devDependencies` from `0.2.2-rc.1` / React 18 types to `0.2.3-alpha.3` (or later) and React 19 types once `pnpm check` stays green without dropping 0.2.2 compatibility. A full DSH 0.2.3 GUI install/start check can ride along when a web profile is available.  _(patch chore)_
 
 ### Bugfix
 
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
+2. **Tokener unpublished cache-read estimates.** `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
+3. **Free requests in the advice sample.** Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
 
 ### Features
 
@@ -47,11 +49,12 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
 8. **Soft budget hints.** Daily/session budget in settings; when near the limit, the advisor highlights the cheapest next step (off-peak wait, compact, cheaper configured model). Advice only, never blocks.  _(was #12, minor feat)_
 9. **Cache-break detector.** Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
+10. **Official DeepSeek CNY list prices.** The Chinese official pricing page publishes CNY rates that do not match official USD times a single FX rate (Flash implies about 6.67, Pro about 6.82). The plugin today uses official USD plus optional `usdToCny`. Offer official CNY DeepSeek estimates for accounts billed in CNY, without inventing a rate for mixed-currency totals.  _(patch feat; product decision on when to use CNY vs USD)_
 
 ### UX
 
 1. ~~**Docs refresh.**~~ _(shipped v0.15.3)_ Current screenshots (advisor card, session drill-down), advisor docs and the planned-but-unshipped `dsh_balance_advise` note in README/README_EN, plus `docs/estimates.md` (zh/en).
-2. **Advisor empty/unavailable guidance.** When there is no priced sample, or advice fails to load, add a short next step (why estimates are missing, try refresh, open Usage) instead of only a status line.  _(patch ux)_
+2. ~~**Advisor empty/unavailable guidance.**~~ _(shipped v0.16.2)_ When there is no priced sample, or advice fails to load, the card and dock now include a short next step and a refresh button instead of only a status line.
 3. **Remember dock expanded state.** Persist the composer-dock advisor open/closed state in the tab (sessionStorage) so it does not collapse on every navigation within a session.  _(patch ux)_
 
 ### UI
@@ -63,6 +66,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.16.2 — [UX] Advisor empty/unavailable guidance (why estimates are missing, try refresh, open Usage) in the card and dock.
 
 - [x] v0.16.1 — [Stability] DSH 0.2.3-alpha.3 compatibility pass (React 18/19 peers, fork/subagent/`/side` and SQLite usage fixtures). Follow-up: optional 0.2.3 dev-pin bump and live GUI start check (Stability #5).
 
