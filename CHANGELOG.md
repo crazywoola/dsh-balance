@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-01
+
+### Added
+- [Features] The advisor now marks the cheapest next step for the current model (now / after the next peak change / fresh session / `/compact` now) with a "Cheapest" badge in the card and dock, and returns it as `cheapest` from the advice API. Steps are only compared when their costs are comparable; ties and single-step sessions show no badge. zh, zh-TW and en stay in sync.
+
 ## [0.16.4] - 2026-12-01
 
 ### Changed
