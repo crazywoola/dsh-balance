@@ -36,14 +36,11 @@ export function formatCostParts(estimate: Pick<AdviceEstimate, 'costUsd' | 'cost
   return parts.length === 0 ? [t('advice.noEstimate')] : parts
 }
 
-function formatCost(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, locale: string, rate: number | null | undefined, t: AdviceCardProps['t']): string {
-  return formatCostParts(estimate, locale, rate, t).join(' · ')
-}
-
 /** Each amount stays on one line; long rows wrap between amounts, never inside "(fixed rate)". */
-function CostText({ estimate, locale, usdToCny, t }: { estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>; locale: string; usdToCny: number | null; t: AdviceCardProps['t'] }) {
+function CostText({ estimate, locale, usdToCny, t, inline = false }: { estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>; locale: string; usdToCny: number | null; t: AdviceCardProps['t']; inline?: boolean }) {
   const parts = formatCostParts(estimate, locale, usdToCny, t)
-  return <strong className="dsh-advice-cost">{parts.map((part, index) => <span key={index}>{index > 0 ? ' · ' : ''}<span className="dsh-advice-amount">{part}</span></span>)}</strong>
+  const Tag = inline ? 'span' : 'strong'
+  return <Tag className="dsh-advice-cost">{parts.map((part, index) => <span key={index}>{index > 0 ? ' · ' : ''}<span className="dsh-advice-amount">{part}</span></span>)}</Tag>
 }
 
 /** Hint for a successful response that still has no current-period estimate. */
@@ -145,16 +142,17 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       />
     )
   }
-  const now = formatCost(advice.now, locale, usdToCny, t)
-  const after = advice.afterChange === undefined ? undefined : formatCost(advice.afterChange, locale, usdToCny, t)
-  const fresh = advice.fresh === undefined ? undefined : formatCost(advice.fresh, locale, usdToCny, t)
-  const compactCost = advice.compact === undefined ? undefined : formatCost(advice.compact, locale, usdToCny, t)
+  const items: Array<[string, AdviceEstimate]> = [[t('advice.now'), advice.now]]
+  if (advice.afterChange !== undefined) items.push([t('advice.afterChange'), advice.afterChange])
+  if (advice.fresh !== undefined) items.push([t('advice.fresh'), advice.fresh])
+  if (advice.compact !== undefined) items.push([t('advice.compact'), advice.compact])
   return (
     <div className="dsh-advice-dock">
-      <span>{t('advice.now')}: {now}</span>
-      {after === undefined ? null : <span> · {t('advice.afterChange')}: {after}</span>}
-      {fresh === undefined ? null : <span> · {t('advice.fresh')}: {fresh}</span>}
-      {compactCost === undefined ? null : <span> · {t('advice.compact')}: {compactCost}</span>}
+      {items.map(([label, estimate], index) => (
+        <span key={label} className="dsh-advice-item">
+          {index > 0 ? ' · ' : ''}{label}: <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} inline />
+        </span>
+      ))}
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
     </div>
   )

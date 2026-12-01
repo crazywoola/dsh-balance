@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-01
+
+### Changed
+- [UI] The compact composer-dock advisor now renders `now · after · fresh · compact` as separate non-breaking amounts, like the advisor card, so narrow widths (~360px, dark theme) wrap between amounts instead of inside them. No copy changes; zh, zh-TW and en stay in sync.
+
 ## [0.16.3] - 2026-12-01
 
 ### Fixed

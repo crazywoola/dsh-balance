@@ -114,4 +114,22 @@ describe('advice empty and unavailable guidance', () => {
     expect(JSON.stringify(card.toJSON())).toContain(t('advice.unpricedHint'))
     act(() => { card.unmount(); dock.unmount() })
   })
+
+  it('renders each dock amount as its own non-breaking span', async () => {
+    const est = (usd: number) => ({ costUsd: usd, combinedCny: usd * 7.2 }) as never
+    const loadAdvice = vi.fn().mockResolvedValue(emptyAdvice({
+      now: est(0.5), afterChange: est(0.3), fresh: est(0.9),
+      coverage: { requests: 1, pricedRequests: 1, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [] },
+    }))
+    let dock!: ReturnType<typeof create>
+    await act(async () => {
+      dock = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t, compact: true, usdToCny: 7.2 }))
+    })
+    const items = dock.root.findAll(node => node.type === 'span' && node.props.className === 'dsh-advice-item')
+    expect(items).toHaveLength(3)
+    const amounts = dock.root.findAll(node => node.type === 'span' && node.props.className === 'dsh-advice-amount')
+    expect(amounts).toHaveLength(6)
+    expect(JSON.stringify(dock.toJSON())).toContain(t('billing.fixedRate'))
+    act(() => { dock.unmount() })
+  })
 })

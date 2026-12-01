@@ -286,7 +286,8 @@ export const balanceStyles = `
 .dsh-advice-meta { margin: 0; color: var(--ledger-muted); font-size: 12px; line-height: 1.6; }
 .dsh-advice-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: 13px; }
 .dsh-advice-row strong { font-variant-numeric: tabular-nums; min-width: 0; }
-.dsh-advice-amount { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.dsh-advice-amount { display: inline-block; max-width: 100%; overflow-wrap: anywhere; white-space: nowrap; }
+.dsh-advice-dock .dsh-advice-cost { font-variant-numeric: tabular-nums; }
 .dsh-advice-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .dsh-advice-meta, .dsh-advice-caveats li { overflow-wrap: anywhere; }
 .dsh-advice-row small { flex-basis: 100%; color: var(--ledger-muted); font-size: 11px; }
