@@ -61,12 +61,15 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 ### UI
 
 1. ~~**Dark-theme/narrow screenshot refresh.**~~ _(shipped v0.15.4)_ Re-captured the advisor card and Usage page docs screenshots (zh-TW and en, dark, ≤360px) with `pnpm preview` now that the preview renders the advisor.  _(patch docs)_
-2. **Advisor dock polish.** Review the compact composer-dock advisor at narrow widths: wrap `now · after · fresh` as separate non-breaking amounts like the card.  _(patch fix)_
+2. ~~**Advisor dock polish.**~~ _(shipped v0.16.4)_ The compact composer-dock advisor now wraps `now · after · fresh · compact` between separate non-breaking amounts, like the card.  _(patch fix)_
+3. **Script the screenshots.** Add `pnpm shots` to re-capture the narrow dark-theme advisor card and dock images reproducibly, and include the dock at ~360px.  _(patch docs)_
 
 Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.16.4 — [UI] Advisor dock polish: dock amounts wrap as separate non-breaking amounts at narrow widths. Follow-up idea: script the screenshots incl. the dock (`pnpm shots`, UI #3).
 
 - [x] v0.16.3 — [Bugfix] Advisor parity with billing: Tokener unpublished cache-read models omitted; all-free sessions get a `free` coverage status.
 
