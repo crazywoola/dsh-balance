@@ -292,6 +292,39 @@ describe('buildAdvice', () => {
   })
 })
 
+describe('bugfix: billing parity', () => {
+  const at = new Date('2026-09-10T04:00:00.000Z')
+
+  it('omits Tokener models with an unpublished cache-read rate when the sample reads cache', () => {
+    const advice = buildAdvice({
+      sessionId: 'session-a',
+      records: [record({ seq: 1, time: at.toISOString() })],
+      at,
+      compare: [{ provider: 'tokener', model: 'embed-v4' }],
+    })
+    expect(advice.alternatives.some(item => item.model === 'embed-v4')).toBe(false)
+    expect(advice.caveats).toContain('unpriced-omitted')
+
+    const noCache = buildAdvice({
+      sessionId: 'session-a',
+      records: [record({ seq: 1, time: at.toISOString(), cacheReadTokens: 0 })],
+      at,
+      compare: [{ provider: 'tokener', model: 'embed-v4' }],
+    })
+    expect(noCache.alternatives.some(item => item.model === 'embed-v4')).toBe(true)
+  })
+
+  it('does not call an all-free session priced', () => {
+    const free = buildAdvice({
+      sessionId: 'session-a',
+      records: [record({ seq: 1, time: at.toISOString(), billingStatus: 'free', costUsd: 0 })],
+      at,
+    })
+    expect(free.coverage).toMatchObject({ requests: 1, pricedRequests: 0, freeRequests: 1, status: 'free' })
+    expect(free.now).toBeUndefined()
+  })
+})
+
 describe('compact estimate', () => {
   it('bounds the summary and keeps only the system prefix cached afterwards', () => {
     const shape = { inputTokens: 100_000, outputTokens: 500, cacheReadTokens: 300_000, cacheWriteTokens: 0 }
