@@ -133,3 +133,18 @@ describe('advice empty and unavailable guidance', () => {
     act(() => { dock.unmount() })
   })
 })
+
+describe('cheapest badge', () => {
+  it('marks only the cheapest step in the card', () => {
+    const est = (usd: number) => ({ kind: 'now', provider: 'deepseek', model: 'm', at: '', period: 'standard', pricingVersion: 'v', costUsd: usd, combinedCny: null }) as never
+    const advice = emptyAdvice({ sampleSize: 1, now: est(2), fresh: est(1), cheapest: 'fresh' })
+    const load = vi.fn(() => Promise.resolve(advice))
+    vi.stubGlobal('window', globalThis)
+    let root!: ReturnType<typeof create>
+    return act(async () => { root = create(createElement(AdviceCard as never, { t, sessionId: 's', loadAdvice: load })) }).then(() => {
+      expect(JSON.stringify(root.toJSON()).split(t('advice.cheapest')).length - 1).toBe(1)
+      act(() => { root.unmount() })
+      vi.unstubAllGlobals()
+    })
+  })
+})

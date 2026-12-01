@@ -186,6 +186,7 @@ export const zhTW: LocaleDictOf<typeof LOCALE_NS> = {
   'advice.afterChange': '下個尖離峰切換後',
   'advice.fresh': '新開工作階段（全部未命中快取）',
   'advice.compact': '現在 /compact（摘要請求 + 壓縮後首輪）',
+  'advice.cheapest': '最便宜',
   'advice.alternative': '其他已設定模型',
   'advice.cacheSavings': '繼續本工作階段相對新開可節省',
   'advice.sample': '取最近 {count} / {limit} 次已計費請求的中位數',

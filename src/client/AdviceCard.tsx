@@ -142,15 +142,15 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       />
     )
   }
-  const items: Array<[string, AdviceEstimate]> = [[t('advice.now'), advice.now]]
-  if (advice.afterChange !== undefined) items.push([t('advice.afterChange'), advice.afterChange])
-  if (advice.fresh !== undefined) items.push([t('advice.fresh'), advice.fresh])
-  if (advice.compact !== undefined) items.push([t('advice.compact'), advice.compact])
+  const items: Array<[string, AdviceEstimate, boolean]> = [[t('advice.now'), advice.now, advice.cheapest === 'now']]
+  if (advice.afterChange !== undefined) items.push([t('advice.afterChange'), advice.afterChange, advice.cheapest === 'after-change'])
+  if (advice.fresh !== undefined) items.push([t('advice.fresh'), advice.fresh, advice.cheapest === 'fresh'])
+  if (advice.compact !== undefined) items.push([t('advice.compact'), advice.compact, advice.cheapest === 'compact'])
   return (
     <div className="dsh-advice-dock">
-      {items.map(([label, estimate], index) => (
+      {items.map(([label, estimate, best], index) => (
         <span key={label} className="dsh-advice-item">
-          {index > 0 ? ' · ' : ''}{label}: <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} inline />
+          {index > 0 ? ' · ' : ''}{label}: <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} inline />{best ? <span className="dsh-advice-best"> {t('advice.cheapest')}</span> : null}
         </span>
       ))}
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
@@ -158,16 +158,17 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   )
 }
 
-function EstimateRow({ label, estimate, t, usdToCny, locale }: {
+function EstimateRow({ label, estimate, t, usdToCny, locale, best = false }: {
   label: string
+  best?: boolean
   estimate: AdviceEstimate
   t: AdviceCardProps['t']
   usdToCny: number | null
   locale: string
 }) {
   return (
-    <div className="dsh-advice-row">
-      <span>{label}</span>
+    <div className={best ? 'dsh-advice-row dsh-advice-row-best' : 'dsh-advice-row'}>
+      <span>{label}{best ? <span className="dsh-advice-best"> {t('advice.cheapest')}</span> : null}</span>
       <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} />
       <small>{estimate.provider} / {estimate.model} · {t(`advice.period.${estimate.period}` as DshBalanceLocaleKey)}</small>
     </div>
@@ -208,10 +209,10 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
           <p className="dsh-advice-meta dsh-advice-hint">{t(adviceMissingHintKey(advice))}</p>
           <RefreshButton loading={loading} onRefresh={onRefresh} t={t} />
         </div>
-      ) : <EstimateRow label={t('advice.now')} estimate={advice.now} t={t} usdToCny={usdToCny} locale={locale} />}
-      {advice.afterChange === undefined ? null : <EstimateRow label={t('advice.afterChange')} estimate={advice.afterChange} t={t} usdToCny={usdToCny} locale={locale} />}
-      {advice.fresh === undefined ? null : <EstimateRow label={t('advice.fresh')} estimate={advice.fresh} t={t} usdToCny={usdToCny} locale={locale} />}
-      {advice.compact === undefined ? null : <EstimateRow label={t('advice.compact')} estimate={advice.compact} t={t} usdToCny={usdToCny} locale={locale} />}
+      ) : <EstimateRow best={advice.cheapest === 'now'} label={t('advice.now')} estimate={advice.now} t={t} usdToCny={usdToCny} locale={locale} />}
+      {advice.afterChange === undefined ? null : <EstimateRow best={advice.cheapest === 'after-change'} label={t('advice.afterChange')} estimate={advice.afterChange} t={t} usdToCny={usdToCny} locale={locale} />}
+      {advice.fresh === undefined ? null : <EstimateRow best={advice.cheapest === 'fresh'} label={t('advice.fresh')} estimate={advice.fresh} t={t} usdToCny={usdToCny} locale={locale} />}
+      {advice.compact === undefined ? null : <EstimateRow best={advice.cheapest === 'compact'} label={t('advice.compact')} estimate={advice.compact} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.cacheSavings === undefined ? null : (
         <div className="dsh-advice-row">
           <span>{t('advice.cacheSavings')}</span>

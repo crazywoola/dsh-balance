@@ -28,6 +28,8 @@ export type AdviceCaveat =
   | 'holiday-calendar-stale'
   | 'compact-assumptions'
 
+export type AdviceStep = 'now' | 'after-change' | 'fresh' | 'compact'
+
 export interface AdviceEstimate {
   kind: 'now' | 'after-change' | 'fresh' | 'compact' | 'alternative'
   provider: string
@@ -65,6 +67,8 @@ export interface AdviceSuccess {
   fresh?: AdviceEstimate
   /** `/compact` now: summarizer request plus the next turn on the compacted context. */
   compact?: AdviceEstimate
+  /** Cheapest next step for the current model among now / after-change / fresh / compact; omitted when fewer than two steps are comparable or all tie. */
+  cheapest?: AdviceStep
   alternatives: AdviceEstimate[]
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   coverage: AdviceCoverage
@@ -85,6 +89,26 @@ export interface AdviceInput {
   usdToCny?: number
   at?: Date
   sampleLimit?: number
+}
+
+function comparableCost(item: AdviceEstimate, all: readonly AdviceEstimate[]): number | null {
+  if (all.every(entry => entry.combinedCny !== null)) return item.combinedCny
+  if (all.every(entry => entry.costCny === undefined)) return item.costUsd
+  if (all.every(entry => entry.costUsd === null)) return item.costCny ?? null
+  return null
+}
+
+/** Cheapest of the current-model steps; earlier steps win ties, and an all-equal set has no winner. */
+export function cheapestStep(steps: readonly [AdviceStep, AdviceEstimate | undefined][]): AdviceStep | undefined {
+  const present = steps.filter((entry): entry is [AdviceStep, AdviceEstimate] => entry[1] !== undefined)
+  if (present.length < 2) return undefined
+  const all = present.map(entry => entry[1])
+  const costs = present.map(([step, item]) => [step, comparableCost(item, all)] as const)
+  if (costs.some(([, cost]) => cost === null)) return undefined
+  const values = costs.map(([, cost]) => cost as number)
+  const min = Math.min(...values)
+  if (values.every(value => value === min)) return undefined
+  return costs.find(([, cost]) => cost === min)?.[0]
 }
 
 function roundMoney(value: number): number {
@@ -377,6 +401,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   if (compact !== undefined) caveats.push('compact-assumptions')
   if (isBeyondHolidayCalendar(at)) caveats.push('holiday-calendar-stale')
 
+  const cheapest = cheapestStep([['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]])
+
   // Catalog versions are collected from estimates actually shown, not unused tables.
   const catalogEntries = [...new Map(
     [now, afterChange, fresh, compact, ...alternatives]
@@ -399,6 +425,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(afterChange === undefined ? {} : { afterChange }),
     ...(fresh === undefined ? {} : { fresh }),
     ...(compact === undefined ? {} : { compact }),
+    ...(cheapest === undefined ? {} : { cheapest }),
     alternatives,
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     coverage: {

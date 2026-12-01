@@ -5,6 +5,7 @@ import type { BillingUsage, UsageRequestRecord } from '../src/billing.ts'
 import {
   ADVICE_SAMPLE_LIMIT,
   buildAdvice,
+  cheapestStep,
   compactSummarizerUsage,
   freshSessionUsage,
   postCompactUsage,
@@ -12,6 +13,7 @@ import {
   medianTokens,
   recentPricedRequests,
 } from '../src/advice.ts'
+import type { AdviceEstimate } from '../src/advice.ts'
 
 const SHAPE: BillingUsage = {
   inputTokens: 1_000_000,
@@ -355,5 +357,35 @@ describe('compact estimate', () => {
     const advice = buildAdvice({ sessionId: 's', records: [] })
     expect(advice.compact).toBeUndefined()
     expect(advice.caveats).not.toContain('compact-assumptions')
+  })
+})
+
+describe('cheapest step', () => {
+  const est = (usd: number): AdviceEstimate => ({ kind: 'now', provider: 'deepseek', model: 'm', at: '', period: 'standard', pricingVersion: 'v', costUsd: usd, combinedCny: null })
+
+  it('picks the lowest cost, earlier steps winning ties', () => {
+    expect(cheapestStep([['now', est(2)], ['after-change', est(1)], ['fresh', est(3)], ['compact', undefined]])).toBe('after-change')
+    expect(cheapestStep([['now', est(1)], ['after-change', est(1)], ['fresh', est(3)]])).toBe('now')
+  })
+
+  it('has no winner for a single step, all ties or incomparable costs', () => {
+    expect(cheapestStep([['now', est(1)]])).toBeUndefined()
+    expect(cheapestStep([['now', est(1)], ['fresh', est(1)]])).toBeUndefined()
+    expect(cheapestStep([['now', est(1)], ['fresh', { ...est(1), costUsd: null }]])).toBeUndefined()
+  })
+
+  it('buildAdvice reports the cheapest step for the current model', () => {
+    const at = new Date('2026-11-30T03:00:00Z')
+    const advice = buildAdvice({
+      sessionId: 'session-a',
+      records: [record({ seq: 1, time: at.toISOString() })],
+      current: { provider: 'deepseek', model: 'deepseek-flash' },
+      at,
+    })
+    if (!advice.ok) throw new Error('advice failed')
+    expect(advice.cheapest).toBeDefined()
+    const costs = { now: advice.now, 'after-change': advice.afterChange, fresh: advice.fresh, compact: advice.compact }
+    const min = Math.min(...Object.values(costs).filter(Boolean).map(item => item!.costUsd!))
+    expect(costs[advice.cheapest!]!.costUsd).toBe(min)
   })
 })
