@@ -35,8 +35,9 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 ### Bugfix
 
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
-2. **Tokener unpublished cache-read estimates.** `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
-3. **Free requests in the advice sample.** Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
+2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
+3. ~~**Free requests in the advice sample.**~~ _(shipped v0.16.3 as a `free` coverage status; free requests stay out of the sample)_ Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
+4. **Free-only session hint.** When coverage is `free`, show a dedicated card hint ("requests were free, nothing to estimate") instead of the generic empty hint.  _(patch fix)_
 
 ### Features
 
@@ -66,6 +67,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.16.3 — [Bugfix] Advisor parity with billing: Tokener unpublished cache-read models omitted; all-free sessions get a `free` coverage status.
 
 - [x] v0.16.2 — [UX] Advisor empty/unavailable guidance (why estimates are missing, try refresh, open Usage) in the card and dock.
 

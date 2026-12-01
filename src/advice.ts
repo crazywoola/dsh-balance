@@ -45,7 +45,7 @@ export interface AdviceCoverage {
   pricedRequests: number
   freeRequests: number
   unpricedRequests: number
-  status: 'empty' | 'priced' | 'partial' | 'unpriced'
+  status: 'empty' | 'priced' | 'free' | 'partial' | 'unpriced'
   catalog: { provider: string; pricingVersion: string }[]
 }
 
@@ -242,6 +242,8 @@ function estimate(
   if (price === undefined) return undefined
   const providerId = findBalanceProvider(provider)?.id ?? provider
   if (providerId === 'tokener' && usage.cacheWriteTokens > 0) return undefined
+  // Match usage billing: Tokener models with an unpublished cache-read rate stay unpriced.
+  if (providerId === 'tokener' && price.currency !== 'CNY' && price.unpublishedCacheRead && usage.cacheReadTokens > 0) return undefined
   const cost = calculateRequestCost(usage, price, at.getTime())
   return {
     kind,
@@ -271,7 +273,7 @@ function priceIdentity(estimate: AdviceEstimate): string {
 
 function coverageStatus(priced: number, unpriced: number, requests: number): AdviceCoverage['status'] {
   if (requests === 0) return 'empty'
-  if (unpriced === 0) return 'priced'
+  if (unpriced === 0) return priced === 0 ? 'free' : 'priced'
   if (priced === 0) return 'unpriced'
   return 'partial'
 }

@@ -192,6 +192,7 @@ export const zhTW: LocaleDictOf<typeof LOCALE_NS> = {
   'advice.shape': '估算用量：未快取輸入 {input} · 輸出 {output} · 快取讀取 {cacheHit} · 快取寫入 {cacheWrite}',
   'advice.nextChange': '{time} 切換',
   'advice.coverage.priced': '本工作階段 {requests} 次請求均已計價',
+  'advice.coverage.free': '本工作階段 {requests} 次請求均為免費，沒有可用於估算的已計價樣本',
   'advice.coverage.partial': '本工作階段 {requests} 次請求中 {priced} 次已計價、{unpriced} 次未計價',
   'advice.coverage.unpriced': '本工作階段 {requests} 次請求均未能計價',
   'advice.coverage.empty': '本工作階段還沒有可用於估算的請求',

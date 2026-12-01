@@ -8,6 +8,12 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-01
+
+### Fixed
+- [Bugfix] The advisor now matches usage billing for Tokener models with an unpublished cache-read rate (embedding models): a sample that reads cache no longer yields a bogus $0 estimate; the model is omitted with the "unpriced omitted" caveat.
+- [Bugfix] A session whose requests are all free is no longer reported as "all priced"; coverage has a new `free` status with zh, zh-TW and en copy.
+
 ## [0.16.2] - 2026-11-30
 
 ### Changed
