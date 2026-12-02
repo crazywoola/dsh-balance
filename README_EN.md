@@ -182,8 +182,11 @@ The local read-only route is `GET /dsh-balance/api/advice?session=…` (`session
 ```bash
 pnpm install
 pnpm check
+pnpm check-prices
 pnpm preview
 ```
+
+`pnpm check-prices` fetches the official DeepSeek (zh/en) and StepFun pricing pages plus Tokener's public catalog and diffs them against the built-in tables. It is not part of `pnpm check`, so CI does not depend on those sites. A weekday workflow opens an issue when models, rates, off-peak windows or holiday dates drift; a Tokener `catalogRevision` hash change alone does not fail the check.
 
 The preview uses no real credentials. Use `?page=session` for the conversation usage view and next-turn estimate card (the fixture includes compact now), or `?page=usage` for the statistics overview and session drill-down. Add `?lang=en&theme=dark` or `?lang=zh-tw` for English, Traditional Chinese, and dark mode, or `?state=missing`, `error`, `empty`, or `loading` to inspect those states. The sample model selector also exercises the composer readout and the expandable estimate. See [How estimates are computed](./docs/estimates.en.md) for the method. StepFun balance and model queries and the redesigned account page are available starting with `0.6.0`. Live model balances, and usage accounting fixes are available starting with `0.7.0`.
 

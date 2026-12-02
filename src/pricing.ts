@@ -43,6 +43,11 @@ const CHINESE_PUBLIC_HOLIDAYS = new Set([
   '2027-10-01', '2027-10-02', '2027-10-03', '2027-10-04', '2027-10-05', '2027-10-06', '2027-10-07',
 ])
 
+/** Official rest-day dates (YYYY-MM-DD, Beijing) included in the built-in calendar. */
+export function chinesePublicHolidayDates(): string[] {
+  return [...CHINESE_PUBLIC_HOLIDAYS]
+}
+
 /** Last calendar year whose official holiday notice is included above. */
 export const HOLIDAY_CALENDAR_LAST_YEAR = 2027
 

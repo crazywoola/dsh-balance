@@ -1,0 +1,93 @@
+name: Catalog freshness
+on:
+  schedule:
+    # 09:15 Asia/Shanghai on weekdays
+    - cron: '15 1 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.x'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Diff official catalogs
+        id: diff
+        run: |
+          set +e
+          pnpm check-prices --json-out catalog-check.json
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Publish report
+        if: always()
+        run: |
+          if [ -f catalog-check.json ]; then
+            echo 'Catalog check JSON:'
+            cat catalog-check.json
+          fi
+      - name: Fail on fetch or parse errors
+        if: steps.diff.outputs.code == '2'
+        run: exit 1
+      - name: Open or update a catalog-drift issue
+        if: steps.diff.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh label create catalog-drift --description "Official pricing catalog differs from built-in tables" --color B60205 --force
+          title='[Stability] Official catalog drift'
+          body_file="$(mktemp)"
+          {
+            echo "The scheduled catalog freshness check found material drift in official DeepSeek, StepFun, or Tokener prices."
+            echo
+            echo "This issue is opened automatically by the catalog-freshness workflow. A Tokener catalogRevision hash change alone is not drift."
+            echo
+            echo "## Report"
+            echo
+            echo '```'
+            python3 - <<'PY'
+          import json, pathlib
+          path = pathlib.Path("catalog-check.json")
+          if not path.exists():
+              print("(no catalog-check.json)")
+              raise SystemExit(0)
+          data = json.loads(path.read_text())
+          print("Status:", data.get("status"))
+          for item in data.get("findings") or []:
+              target = item.get("provider", "")
+              if item.get("model"):
+                  target += "/" + item["model"]
+              kind = item.get("kind")
+              message = item.get("message")
+              print("- [%s] %s: %s" % (kind, target, message))
+          PY
+            echo '```'
+            echo
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$body_file"
+          existing="$(gh issue list --label catalog-drift --state open --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -n 1 || true)"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$body_file"
+          else
+            gh issue create --title "$title" --label catalog-drift --body-file "$body_file"
+          fi
+      - name: Close a stale catalog-drift issue
+        if: steps.diff.outputs.code == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          title='[Stability] Official catalog drift'
+          existing="$(gh issue list --label catalog-drift --state open --json number,title --jq ".[] | select(.title==\"$title\") | .number" | head -n 1 || true)"
+          if [ -n "${existing:-}" ]; then
+            gh issue comment "$existing" --body "The scheduled catalog freshness check is clean again (models, rates, off-peak windows and holiday dates match). Closing this issue. Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue close "$existing" --reason completed
+          fi

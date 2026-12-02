@@ -184,8 +184,11 @@ providers:
 ```bash
 pnpm install
 pnpm check
+pnpm check-prices
 pnpm preview
 ```
+
+`pnpm check-prices` 会抓取 DeepSeek（中/英）、StepFun 官方定价页和 Tokener 公开目录，与内置费率表比对；不在 `pnpm check` 里运行，以免依赖外网。工作日定时工作流发现模型、费率、低谷窗口或节假日日历有实质差异时会开 issue；仅 Tokener `catalogRevision` 哈希变化不会判失败。
 
 预览不使用真实密钥。可使用 `?page=session` 检查会话消费页与下轮估算卡片（124 次 StepFun 请求、7,161,128 tokens；预览夹具含现在 /compact），使用 `?page=usage` 查看独立统计页并下钻会话，使用 `?page=usage&lang=en&theme=dark` 或 `?lang=zh-tw` 检查英文、繁体中文与深色主题，`?state=missing` / `error` / `empty` / `loading` 检查不同状态。顶部示例模型选择器可验证底部 provider / 模型切换与可展开的估算。估算计算说明见 [估算是怎么算的](./docs/estimates.md)。StepFun 余额与模型查询、新版账户页面自 `0.6.0` 起提供。实时模型余额和统计修复自 `0.7.0` 起提供。
 
