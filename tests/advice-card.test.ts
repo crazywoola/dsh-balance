@@ -64,6 +64,9 @@ describe('advice empty and unavailable guidance', () => {
       sampleSize: 2,
       coverage: { requests: 2, pricedRequests: 2, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [] },
     }))).toBe('advice.unpricedHint')
+    expect(adviceMissingHintKey(emptyAdvice({
+      coverage: { requests: 2, pricedRequests: 0, freeRequests: 2, unpricedRequests: 0, status: 'free', catalog: [] },
+    }))).toBe('advice.freeHint')
   })
 
   it('explains a failed load and retries with forceRefresh', async () => {
@@ -112,6 +115,26 @@ describe('advice empty and unavailable guidance', () => {
     const button = card.root.findByType('button')
     await act(async () => { button.props.onClick() })
     expect(JSON.stringify(card.toJSON())).toContain(t('advice.unpricedHint'))
+    act(() => { card.unmount(); dock.unmount() })
+  })
+
+  it('explains a free-only session with a dedicated hint on the card and dock', async () => {
+    const loadAdvice = vi.fn().mockResolvedValue(emptyAdvice({
+      coverage: { requests: 2, pricedRequests: 0, freeRequests: 2, unpricedRequests: 0, status: 'free', catalog: [] },
+    }))
+    let card!: ReturnType<typeof create>
+    let dock!: ReturnType<typeof create>
+    await act(async () => {
+      card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t }))
+      dock = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t, compact: true }))
+    })
+    for (const root of [card, dock]) {
+      const body = JSON.stringify(root.toJSON())
+      expect(body).toContain(t('advice.noEstimate'))
+      expect(body).toContain(t('advice.freeHint'))
+      expect(body).not.toContain(t('advice.emptyHint'))
+      expect(body).toContain(t('advice.refresh'))
+    }
     act(() => { card.unmount(); dock.unmount() })
   })
 

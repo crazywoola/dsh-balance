@@ -182,6 +182,7 @@ export const zhTW: LocaleDictOf<typeof LOCALE_NS> = {
   'advice.unavailableHint': '請先重試；若仍然失敗，打開用量統計確認本工作階段的請求是否可讀。',
   'advice.emptyHint': '還沒有已計價的請求，因此無法估算下輪費用。發送一輪對話後點重新估算，或打開用量統計查看請求。',
   'advice.unpricedHint': '目前模型或本工作階段請求無法定價。打開用量統計查看原因，或點重新估算重試。',
+  'advice.freeHint': '本工作階段請求均為免費，因此沒有可估算的費用。打開用量統計查看請求，或在出現計費請求後再重新估算。',
   'advice.now': '目前時段',
   'advice.afterChange': '下個尖離峰切換後',
   'advice.fresh': '新開工作階段（全部未命中快取）',
