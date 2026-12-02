@@ -40,7 +40,7 @@ Plans, discounts, account-specific rates, or unrecorded historical price changes
 ## Where to find it
 
 - The current session’s Usage tab, and the usage-page drill-down after you click a session name, both show the full estimate card.
-- The balance dock under the composer can expand the same estimate on demand; it stays collapsed by default.
+- The balance dock under the composer can expand the same estimate on demand; it stays collapsed by default. The tab remembers the open/closed state while you navigate; a refresh or closing the tab returns to the default.
 - Local read-only API: `GET /dsh-balance/api/advice?session=…` (`sessionId` is also accepted; optional `provider`, `model`, `refresh=1`, and repeated `compare=provider:model`). Loopback only; the payload never includes prompt or session text.
 
 This version has **no** agent tool the model can call. A read-only `dsh_balance_advise` tool is still on the [roadmap](../ROADMAP.md). Until then, use the UI or the local HTTP route above.

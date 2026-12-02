@@ -15,6 +15,28 @@ import { isPeakHour, nextPeriodChange, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 const REFRESH_INTERVAL_MS = 60_000
 const PEAK_TICK_MS = 30_000
 
+/** sessionStorage key for the composer-dock advisor open/closed state. */
+const ADVICE_DOCK_STORAGE_KEY = 'dsh-balance:advice-dock-open'
+
+/** Read whether the composer-dock advisor was left open in this tab. */
+export function readAdviceDockOpen(): boolean {
+  try {
+    return globalThis.sessionStorage?.getItem(ADVICE_DOCK_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** Persist the composer-dock advisor open/closed state for this tab. */
+export function writeAdviceDockOpen(open: boolean): void {
+  try {
+    if (open) globalThis.sessionStorage?.setItem(ADVICE_DOCK_STORAGE_KEY, '1')
+    else globalThis.sessionStorage?.removeItem(ADVICE_DOCK_STORAGE_KEY)
+  } catch {
+    // Private-mode or disabled storage: the state applies to this mount only.
+  }
+}
+
 export interface BalanceDockInjected {
   selection: {
     store: Pick<SnapshotStore<Pick<ModelDirectoryState, 'current' | 'status'>>, 'subscribe' | 'getSnapshot'>
@@ -52,7 +74,7 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
 }) {
   const [result, setResult] = useState<BalanceApiResponse>()
   const [now, setNow] = useState(() => new Date())
-  const [adviceOpen, setAdviceOpen] = useState(false)
+  const [adviceOpen, setAdviceOpen] = useState(readAdviceDockOpen)
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -172,7 +194,13 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
       </div>
       {loadAdvice === undefined ? null : <>
         <button type="button" className="dsh-balance-dock-advice-toggle" aria-expanded={adviceOpen}
-          onClick={() => { setAdviceOpen(open => !open) }}>
+          onClick={() => {
+            setAdviceOpen(open => {
+              const next = !open
+              writeAdviceDockOpen(next)
+              return next
+            })
+          }}>
           {t(adviceOpen ? 'advice.dockCollapse' : 'advice.dockToggle')}
         </button>
         {adviceOpen ? <AdviceCard compact sessionId={String(sessionId)} {...(provider === undefined ? {} : { provider })} {...(model === undefined ? {} : { model })} loadAdvice={loadAdvice} t={t} /> : null}
