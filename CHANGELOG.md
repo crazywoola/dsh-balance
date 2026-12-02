@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-02
+
+### Changed
+- [UX] The composer-dock advisor now remembers whether it was left open or closed in the current tab (`sessionStorage`), so it no longer collapses on every in-tab navigation (including session or provider switches). A refresh or closing the tab returns to the default collapsed state. Docs in zh and en describe the behavior.
+
 ## [0.17.1] - 2026-12-02
 
 ### Added

@@ -57,7 +57,8 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 1. ~~**Docs refresh.**~~ _(shipped v0.15.3)_ Current screenshots (advisor card, session drill-down), advisor docs and the planned-but-unshipped `dsh_balance_advise` note in README/README_EN, plus `docs/estimates.md` (zh/en).
 2. ~~**Advisor empty/unavailable guidance.**~~ _(shipped v0.16.2)_ When there is no priced sample, or advice fails to load, the card and dock now include a short next step and a refresh button instead of only a status line.
-3. **Remember dock expanded state.** Persist the composer-dock advisor open/closed state in the tab (sessionStorage) so it does not collapse on every navigation within a session.  _(patch ux)_
+3. ~~**Remember dock expanded state.**~~ _(shipped v0.17.2)_ Persist the composer-dock advisor open/closed state in the tab (sessionStorage) so it does not collapse on every navigation within a session.  _(patch ux)_
+4. **Collapsed dock names the cheapest step.** When an estimate is available, the collapsed toggle could mention the cheapest next step (for example “Next-turn estimate · wait is cheapest”) so the row is useful without expanding. Keep it short; zh, zh-TW and en in sync.  _(patch ux)_
 
 ### UI
 
@@ -69,6 +70,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.17.2 — [UX] Remember composer-dock advisor open/closed state in the tab (`sessionStorage`). Follow-up idea: mention the cheapest step on the collapsed toggle (UX #4).
 
 - [x] v0.17.1 — [Stability] Catalog freshness check (`pnpm check-prices` plus a weekday workflow that opens a catalog-drift issue). Follow-up: add official StepFun `step-5` rates (Bugfix #5).
 

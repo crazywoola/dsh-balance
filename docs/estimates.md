@@ -40,7 +40,7 @@
 ## 在哪里查看
 
 - 当前会话的「消费」页，以及用量统计里点击会话名后的下钻页，都会显示完整估算卡片。
-- 聊天框下方的余额条可按需展开同一估算，默认收起。
+- 聊天框下方的余额条可按需展开同一估算，默认收起；同一标签页内会记住展开或收起，刷新或关闭标签页后恢复默认收起。
 - 本机只读接口：`GET /dsh-balance/api/advice?session=…`（也可用 `sessionId`；可选 `provider`、`model`、`refresh=1` 与重复的 `compare=provider:model`）。仅本机可访问，响应不含 prompt 或会话正文。
 
 本版本**没有**可供模型调用的 agent tool。只读的 `dsh_balance_advise` 仍在[路线图](../ROADMAP.md)中；在此之前，请使用上面的界面或本机 HTTP 接口。

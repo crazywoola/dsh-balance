@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BalanceDock } from '../src/client/BalanceDock.tsx'
+import { BalanceDock, readAdviceDockOpen, writeAdviceDockOpen } from '../src/client/BalanceDock.tsx'
 import type { BalanceDockInjected, BalanceDockProps } from '../src/client/BalanceDock.tsx'
 import { BillingOverview, BillingView, isDateValue, monthProjection, PeriodComparison, primaryMetric, readStoredRate, resolveUsageDates, shiftDate, writeStoredRate } from '../src/client/BillingTab.tsx'
 import { Dropdown } from '../src/client/Dropdown.tsx'
@@ -572,6 +572,76 @@ it('keeps the composer next-turn estimate collapsed until opened and does not st
   expect(JSON.stringify(root.toJSON())).toContain('Fresh session (all cache-miss)')
   expect(JSON.stringify(root.toJSON())).toContain('Estimate, not a bill')
   expect(JSON.stringify(root.toJSON())).not.toContain('SECRET_PROMPT')
+})
+
+function stubSessionStorage(): Map<string, string> {
+  const store = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value) },
+    removeItem: (key: string) => { store.delete(key) },
+  })
+  return store
+}
+
+describe('composer-dock advisor expanded state', () => {
+  it('round-trips through sessionStorage and ignores invalid values', () => {
+    const store = stubSessionStorage()
+    expect(readAdviceDockOpen()).toBe(false)
+    writeAdviceDockOpen(true)
+    expect(store.get('dsh-balance:advice-dock-open')).toBe('1')
+    expect(readAdviceDockOpen()).toBe(true)
+    writeAdviceDockOpen(false)
+    expect(store.has('dsh-balance:advice-dock-open')).toBe(false)
+    expect(readAdviceDockOpen()).toBe(false)
+    store.set('dsh-balance:advice-dock-open', 'yes')
+    expect(readAdviceDockOpen()).toBe(false)
+  })
+
+  it('degrades to in-memory state when sessionStorage throws', () => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => { throw new Error('blocked') },
+      setItem: () => { throw new Error('blocked') },
+      removeItem: () => { throw new Error('blocked') },
+    })
+    expect(readAdviceDockOpen()).toBe(false)
+    expect(() => writeAdviceDockOpen(true)).not.toThrow()
+    expect(readAdviceDockOpen()).toBe(false)
+  })
+
+  it('restores an open dock after remount and session switches in the same tab', async () => {
+    const store = stubSessionStorage()
+    const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
+    const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
+    let root!: ReactTestRenderer
+    await act(async () => {
+      root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+      roots.push(root)
+    })
+    expect(JSON.stringify(root.toJSON())).not.toContain('Fresh session')
+    await act(async () => { root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).props.onClick() })
+    expect(store.get('dsh-balance:advice-dock-open')).toBe('1')
+    expect(JSON.stringify(root.toJSON())).toContain('Fresh session (all cache-miss)')
+    await act(async () => { root.unmount() })
+    roots.splice(roots.indexOf(root), 1)
+    await act(async () => {
+      root = create(createElement(BalanceDock, { ...dockProps(directory('StepFun', 'step-model'), loadBalance, 'b'), loadAdvice }))
+      roots.push(root)
+    })
+    expect(root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).props['aria-expanded']).toBe(true)
+    expect(JSON.stringify(root.toJSON())).toContain('Fresh session (all cache-miss)')
+    expect(loadAdvice.mock.calls.some(call => call[0].sessionId === 'b')).toBe(true)
+    await act(async () => { root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).props.onClick() })
+    expect(store.has('dsh-balance:advice-dock-open')).toBe(false)
+    await act(async () => { root.unmount() })
+    roots.splice(roots.indexOf(root), 1)
+    await act(async () => {
+      root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+      roots.push(root)
+    })
+    expect(root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).props['aria-expanded']).toBe(false)
+    expect(JSON.stringify(root.toJSON())).not.toContain('Fresh session')
+  })
 })
 
 it('shows the next-turn card on the session Usage tab without prompt text', async () => {
