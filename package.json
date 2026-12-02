@@ -1,6 +1,6 @@
 {
   "name": "@pinkbanana/dsh-balance",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "DeepSeek Harness plugin for multi-provider API balances, available models, and usage billing",
   "repository": {
     "type": "git",
@@ -78,7 +78,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "preview": "vite scripts/preview --host 127.0.0.1"
+    "preview": "vite scripts/preview --host 127.0.0.1",
+    "check-prices": "node scripts/check-prices.mjs"
   },
   "engines": {
     "node": ">=24.9.0",

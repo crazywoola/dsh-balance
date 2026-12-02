@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-02
+
+### Added
+- [Stability] Catalog freshness check: `pnpm check-prices` fetches the official DeepSeek (zh/en) and StepFun pricing pages plus Tokener's public catalog, and diffs them against the built-in rate tables. A weekday GitHub Actions workflow opens or updates an issue when models, rates, off-peak windows or holiday dates drift; a Tokener `catalogRevision` hash change alone is reported and does not fail the check.
+
 ## [0.17.0] - 2026-12-01
 
 ### Added
@@ -123,7 +128,11 @@ for features, patch for fixes). Full notes for each version are on the
 ### Added
 - Tokener usage statistics; support DSH `0.2.1-rc.5`.
 
-[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/crazywoola/dsh-balance/compare/v0.17.0...v0.17.1
+[0.17.0]: https://github.com/crazywoola/dsh-balance/compare/v0.16.4...v0.17.0
+[0.16.4]: https://github.com/crazywoola/dsh-balance/compare/v0.16.3...v0.16.4
+[0.16.3]: https://github.com/crazywoola/dsh-balance/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/crazywoola/dsh-balance/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/crazywoola/dsh-balance/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/crazywoola/dsh-balance/compare/v0.15.4...v0.16.0

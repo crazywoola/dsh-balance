@@ -1,6 +1,6 @@
 # Roadmap
 
-Last researched: 2026-11-30. This is the ranked backlog for the automated
+Last researched: 2026-12-02. This is the ranked backlog for the automated
 evolution routine. Each item is sized to ship as one release in a single run:
 implement → `pnpm check` → PR → squash-merge → tag → GitHub release.
 Take the highest unchecked item, unless an upstream break or a pricing change
@@ -28,7 +28,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 1. ~~**DSH 0.2.3 compatibility pass.**~~ _(shipped v0.16.1)_ Peer ranges confirmed to admit `0.2.3-alpha.3`; React peers now include 19 without dropping 18; fixtures cover SubAgent forks, spawned subagents, `/side` sidebar branches, and SQLite-backed (including idle-archived) snapshots so inherited events are not double-counted. Leftover: optional bump of DSH dev pins / React 19 types, and a live GUI install/start check, listed below.  _(was #2, patch fix)_
 2. ~~**CI.**~~ _(shipped v0.15.1)_ GitHub Actions workflow running `pnpm check` on PRs and `main` (Node 24.22.x and 26.x), plus a release-tag job that verifies `package.json` version matches the tag.  _(was #3, patch chore)_
-3. **Catalog freshness check.** `scripts/check-prices.mjs` fetches the official DeepSeek (zh/en) and StepFun pricing pages, plus Tokener's machine-readable public catalog (`https://console.tokener.ai/api/public/v1/models`), and diffs against the tables in `src/billing.ts` / `src/tokener-pricing.ts`; optional scheduled workflow opens an issue on drift. Note (2026-11-30): the live Tokener `catalogRevision` is now `sha256:89fc2c07a2083968b3c4d3af58ae0ebfae912cae7932e3873d647ec635211c61`, but models, rates, off-peak windows and holiday dates still match the v0.16.0 snapshot — do not ship a release for hash-only churn.  _(was #10, patch chore)_
+3. ~~**Catalog freshness check.**~~ _(shipped v0.17.1)_ `pnpm check-prices` (`scripts/check-prices.mjs`) fetches the official DeepSeek (zh/en) and StepFun pricing pages plus Tokener's public catalog and diffs them against `src/billing.ts` / `src/tokener-pricing.ts`. The weekday `catalog-freshness` workflow opens or updates a `catalog-drift` issue on material drift; a Tokener `catalogRevision` hash change alone is a notice and does not fail. Note (2026-12-02): live Tokener revision `sha256:89fc2c07a2083968b3c4d3af58ae0ebfae912cae7932e3873d647ec635211c61` still matches the v0.16.0 rates, windows and holidays; the official StepFun text table now also lists `step-5` (same standard rates as `step-5-preview`), tracked as Bugfix #5.  _(was #10, patch chore)_
 4. **npm publish on release** (blocked: needs an `NPM_TOKEN` repo secret or npm trusted publishing set up by the owner). Workflow publishes with provenance when a `v*` GitHub release is published.  _(was #16, patch chore)_
 5. **Bump DSH development pins to 0.2.3.** Optional follow-up to v0.16.1: move `devDependencies` from `0.2.2-rc.1` / React 18 types to `0.2.3-alpha.3` (or later) and React 19 types once `pnpm check` stays green without dropping 0.2.2 compatibility. A full DSH 0.2.3 GUI install/start check can ride along when a web profile is available.  _(patch chore)_
 
@@ -38,6 +38,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
 3. ~~**Free requests in the advice sample.**~~ _(shipped v0.16.3 as a `free` coverage status; free requests stay out of the sample)_ Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
 4. **Free-only session hint.** When coverage is `free`, show a dedicated card hint ("requests were free, nothing to estimate") instead of the generic empty hint.  _(patch fix)_
+5. **StepFun `step-5` list price.** Official StepFun text pricing (checked 2026-12-02) lists `step-5` at the same standard CNY rates as `step-5-preview` (7 / 0.70 / 20 per million). The plugin does not estimate it yet; `pnpm check-prices` reports it as official-only drift.  _(patch fix)_
 
 ### Features
 
@@ -68,6 +69,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.17.1 — [Stability] Catalog freshness check (`pnpm check-prices` plus a weekday workflow that opens a catalog-drift issue). Follow-up: add official StepFun `step-5` rates (Bugfix #5).
 
 - [x] v0.17.0 — [Features] Advisor marks the cheapest next step (`cheapest` in the API, badge in card and dock).
 
