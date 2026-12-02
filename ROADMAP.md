@@ -37,7 +37,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
 3. ~~**Free requests in the advice sample.**~~ _(shipped v0.16.3 as a `free` coverage status; free requests stay out of the sample)_ Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
-4. **Free-only session hint.** When coverage is `free`, show a dedicated card hint ("requests were free, nothing to estimate") instead of the generic empty hint.  _(patch fix)_
+4. ~~**Free-only session hint.**~~ _(shipped v0.17.3)_ When coverage is `free`, show a dedicated card hint ("requests were free, nothing to estimate") instead of the generic empty hint.  _(patch fix)_
 5. **StepFun `step-5` list price.** Official StepFun text pricing (checked 2026-12-02) lists `step-5` at the same standard CNY rates as `step-5-preview` (7 / 0.70 / 20 per million). The plugin does not estimate it yet; `pnpm check-prices` reports it as official-only drift.  _(patch fix)_
 
 ### Features
@@ -70,6 +70,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.17.3 — [Bugfix] Dedicated free-session hint on the advisor card and composer dock (zh / zh-TW / en).
 
 - [x] v0.17.2 — [UX] Remember composer-dock advisor open/closed state in the tab (`sessionStorage`). Follow-up idea: mention the cheapest step on the collapsed toggle (UX #4).
 

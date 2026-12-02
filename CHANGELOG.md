@@ -8,6 +8,11 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-02
+
+### Fixed
+- [Bugfix] When every request in the session is free, the advisor card and composer dock now show a dedicated hint ("requests were free, so there is nothing to estimate") instead of the generic empty hint. zh, zh-TW and en stay in sync.
+
 ## [0.17.2] - 2026-12-02
 
 ### Changed
@@ -133,7 +138,9 @@ for features, patch for fixes). Full notes for each version are on the
 ### Added
 - Tokener usage statistics; support DSH `0.2.1-rc.5`.
 
-[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/crazywoola/dsh-balance/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/crazywoola/dsh-balance/compare/v0.17.2...v0.17.3
+[0.17.2]: https://github.com/crazywoola/dsh-balance/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/crazywoola/dsh-balance/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/crazywoola/dsh-balance/compare/v0.16.4...v0.17.0
 [0.16.4]: https://github.com/crazywoola/dsh-balance/compare/v0.16.3...v0.16.4

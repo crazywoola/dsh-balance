@@ -44,9 +44,10 @@ function CostText({ estimate, locale, usdToCny, t, inline = false }: { estimate:
 }
 
 /** Hint for a successful response that still has no current-period estimate. */
-export function adviceMissingHintKey(advice: Pick<AdviceSuccess, 'coverage' | 'sampleSize' | 'now'>): 'advice.emptyHint' | 'advice.unpricedHint' {
+export function adviceMissingHintKey(advice: Pick<AdviceSuccess, 'coverage' | 'sampleSize' | 'now'>): 'advice.emptyHint' | 'advice.unpricedHint' | 'advice.freeHint' {
   if (advice.coverage.status === 'unpriced') return 'advice.unpricedHint'
   if (advice.now === undefined && advice.sampleSize > 0) return 'advice.unpricedHint'
+  if (advice.coverage.status === 'free') return 'advice.freeHint'
   return 'advice.emptyHint'
 }
 
