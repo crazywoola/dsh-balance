@@ -260,11 +260,36 @@ function SummaryCards({ summary, t, comparison, showProjection = true, usdToCny 
   )
 }
 
+/** A ready-to-edit `pricingOverrides` YAML entry for one unpriced model; rates are placeholders to fill in. */
+export function overrideTemplate(gaps: readonly { provider: string; model: string }[]): string {
+  const seen = new Set<string>()
+  const lines: string[] = ['pricingOverrides:']
+  for (const gap of gaps) {
+    const key = `${gap.provider}\u0000${gap.model}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const unit = gap.provider === 'stepfun' ? 'Cny' : 'Usd'
+    lines.push(`  - provider: ${gap.provider}`, `    model: ${JSON.stringify(gap.model)}`,
+      `    cacheMiss${unit}PerMillion: 0 # fill in`, `    cacheHit${unit}PerMillion: 0 # fill in`, `    output${unit}PerMillion: 0 # fill in`)
+  }
+  return lines.join('\n')
+}
+
+function CopyButton({ text, t }: { text: string; t: BillingOverviewProps['t'] }) {
+  const [copied, setCopied] = useState(false)
+  return <button className="dsh-balance-refresh" type="button" onClick={() => {
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
+    if (clipboard === undefined) return
+    void clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => undefined)
+  }}>{copied ? t('billing.gapsCopied') : t('billing.gapsCopy')}</button>
+}
+
 /** Unpriced models with the reason, so a gap can be closed with a pricing override. */
 export function PricingGaps({ summary, t }: { summary: UsageSummary; t: BillingOverviewProps['t'] }) {
   const gaps = summary.pricingGaps ?? []
   if (gaps.length === 0) return null
   const locale = t('locale.tag')
+  const template = overrideTemplate(gaps)
   return <section className="dsh-billing-gaps" aria-label={t('billing.gaps')}>
     <h4>{t('billing.gaps')}</h4>
     <ul>
@@ -273,6 +298,27 @@ export function PricingGaps({ summary, t }: { summary: UsageSummary; t: BillingO
       </li>)}
     </ul>
     <p>{t('billing.gapsHint')}</p>
+    <details className="dsh-billing-template">
+      <summary>{t('billing.gapsTemplate')}</summary>
+      <pre>{template}</pre>
+      <CopyButton text={template} t={t} />
+    </details>
+  </section>
+}
+
+/** Where each provider's prices come from: catalog verification date, unpriced counts, active overrides. */
+export function PricingCoverage({ summary, t }: { summary: UsageSummary; t: BillingOverviewProps['t'] }) {
+  const coverage = summary.pricingCoverage ?? []
+  if (coverage.length === 0) return null
+  return <section className="dsh-billing-coverage-panel" aria-label={t('billing.coverage')}>
+    <h4>{t('billing.coverage')}</h4>
+    <ul>
+      {coverage.map(item => <li key={item.provider}>
+        <b>{findBalanceProvider(item.provider)?.name ?? item.provider}</b> · {t('billing.coverageVerified', { date: item.catalogVerified })} · {t('billing.coverageModels', { priced: item.pricedModels, unpriced: item.unpricedModels })}
+        {item.overrides.length === 0 ? null : <div>{t('billing.coverageOverrides', { models: item.overrides.map(entry => entry.used ? entry.model : `${entry.model} (${t('billing.coverageUnused')})`).join(', ') })}</div>}
+        {item.grandfathering ? <div>{t('advice.caveat.stepfun-grandfathering')}</div> : null}
+      </li>)}
+    </ul>
   </section>
 }
 
@@ -612,6 +658,7 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
             comparison={previousOptions === undefined ? undefined
               : <PeriodComparison load={load} previousOptions={previousOptions} current={allResult} t={t} />} />
           <PricingGaps summary={allResult.summary} t={t} />
+          <PricingCoverage summary={allResult.summary} t={t} />
           <Punchcard summary={allResult.summary} t={t} />
           <UsageTables summary={allResult.summary} t={t} usdToCny={effectiveRate} category={category} onCategoryChange={setCategory} onSessionSelect={setDrill} />
           <p className="dsh-balance-meta">{t('billing.estimate')}</p>
@@ -620,7 +667,6 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
         {sessionResult !== undefined ? <>
           <SummaryCards summary={sessionResult.summary} t={t} usdToCny={effectiveRate} showProjection={false} />
           <PricingGaps summary={sessionResult.summary} t={t} />
-        <PricingGaps summary={sessionResult.summary} t={t} />
           {loadAdvice === undefined ? null : <AdviceCard sessionId={sessionResult.session.sessionId} loadAdvice={loadAdvice} t={t} usdToCny={effectiveRate} />}
           <p className="dsh-balance-meta">{t('billing.estimate')}</p>
           <SessionDetails key={sessionResult.session.sessionId} result={sessionResult} t={t} usdToCny={effectiveRate} />

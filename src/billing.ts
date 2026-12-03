@@ -340,6 +340,21 @@ export interface UsagePricingGap {
   outputTokens: number
 }
 
+/** Per-provider pricing provenance shown in the "Pricing coverage" panel. */
+export interface UsagePricingCoverage {
+  provider: string
+  /** Date (YYYY-MM-DD) the built-in catalog was last checked against the official source. */
+  catalogVerified: string
+  /** Distinct models seen in the usage with at least one priced or free request. */
+  pricedModels: number
+  /** Distinct models with unpriced requests (see `pricingGaps`). */
+  unpricedModels: number
+  /** Models for which a configured `pricingOverrides` entry replaces the catalog price. */
+  overrides: { model: string; used: boolean }[]
+  /** StepFun standard step-5-preview rates may differ for grandfathered accounts. */
+  grandfathering: boolean
+}
+
 export interface UsageSummary {
   timeZone: string
   usdToCny: number | null
@@ -353,6 +368,8 @@ export interface UsageSummary {
   bySession: UsageSessionAggregate[]
   /** Unpriced models with the reason, most requests first; absent in older cached summaries. */
   pricingGaps?: UsagePricingGap[]
+  /** Catalog verification date, override and grandfathering notes per provider; absent in older cached summaries. */
+  pricingCoverage?: UsagePricingCoverage[]
 }
 
 export interface UsageAllSuccess {
@@ -815,6 +832,32 @@ export function aggregateBilling(
   })), options)
 }
 
+/** Dates each built-in catalog was last compared with the official pricing source (`pnpm check-prices`). */
+export const CATALOG_VERIFIED_ON: Readonly<Record<string, string>> = {
+  deepseek: '2026-12-02',
+  stepfun: '2026-12-02',
+  tokener: '2026-12-02',
+}
+
+/** Per-provider catalog provenance for the providers in the usage and the configured overrides. */
+export function buildPricingCoverage(summary: UsageSummary, overrides: readonly BillingPrice[] = []): UsagePricingCoverage[] {
+  const ids = new Set<string>([...summary.byProvider.map(item => item.provider), ...overrides.map(item => item.provider)])
+  const gaps = summary.pricingGaps ?? []
+  return [...ids].sort().map(provider => {
+    const models = summary.byModel.filter(item => item.provider === provider)
+    const unpriced = new Set(gaps.filter(gap => gap.provider === provider).map(gap => gap.model))
+    const overridden = [...new Set(overrides.filter(item => item.provider === provider).map(item => item.model))].sort()
+    return {
+      provider,
+      catalogVerified: CATALOG_VERIFIED_ON[provider] ?? 'unknown',
+      pricedModels: models.filter(item => item.pricedRequests + item.freeRequests > 0).length,
+      unpricedModels: unpriced.size,
+      overrides: overridden.map(model => ({ model, used: models.some(item => item.model === model) })),
+      grandfathering: provider === 'stepfun' && models.some(item => item.model.startsWith('step-5') && item.pricedRequests > 0),
+    }
+  })
+}
+
 /** Filter cached request metadata without re-reading complete conversation logs. */
 export function aggregateBillingRecords(
   sources: readonly BillingRecordsSource[],
@@ -832,6 +875,7 @@ export function aggregateBillingRecords(
     }
   }
   const aggregate = aggregateRecords(records, titles, options.timeZone, options.usdToCny ?? null)
+  aggregate.summary.pricingCoverage = buildPricingCoverage(aggregate.summary, options.pricingOverrides ?? [])
   return {
     summary: aggregate.summary,
     requestsBySession: new Map(aggregate.sessionRecords.map(item => [item.session.sessionId, item.records])),

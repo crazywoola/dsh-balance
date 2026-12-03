@@ -276,6 +276,12 @@ export const balanceStyles = `
 .dsh-billing-gaps { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--dsw-alias-state-warn-primary, #d99525); border-radius: 6px; background: var(--dsw-alias-bg-secondary, transparent); }
 .dsh-billing-gaps h4 { margin: 0; font-size: 12px; }
 .dsh-billing-gaps ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.dsh-billing-template summary { cursor: pointer; font-size: 11px; }
+.dsh-billing-template pre { margin: 6px 0; padding: 8px; overflow-x: auto; font-size: 11px; border-radius: 4px; background: var(--dsw-alias-bg-tertiary, rgba(127,127,127,.12)); }
+.dsh-billing-coverage-panel { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--dsw-alias-state-business-primary, #4d6bfe); border-radius: 6px; background: var(--dsw-alias-bg-secondary, transparent); }
+.dsh-billing-coverage-panel h4 { margin: 0; font-size: 12px; }
+.dsh-billing-coverage-panel ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.dsh-billing-coverage-panel li div { font-size: 11px; color: var(--ledger-muted, inherit); }
 .dsh-billing-gaps p { margin: 0; font-size: 11px; color: var(--ledger-muted, inherit); }
 .dsh-balance-dock-advice-toggle:hover { color: var(--dsw-alias-label-secondary); }
 .dsh-balance-dock-advice-toggle:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; border-radius: 4px; }
