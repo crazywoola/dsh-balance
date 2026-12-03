@@ -49,7 +49,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 3. **Advisor accuracy back-test.** Replay each session's history: compare predicted vs. actual next-turn cost, show an error band on the card, and add regression fixtures. Gate item 7 on a reasonable error band.  _(was #6, patch feat)_
 4. **Read-only `dsh_balance_advise` agent tool.** Returns the four-way estimate for the current session so the model can decide to compact, wait or switch. Never acts on its own; documented in both READMEs.  _(was #7, minor feat)_
 5. **Search/Fetch fees.** DeepSeek Search/Fetch API is billed per successful call (USD 0.75 / CNY 5 per 1,000); since 2026-11-18 12:00 Beijing time, server-side search triggered by DeepSeek models is free and billed only as tokens (DSH 0.2.2-rc.5 routes DeepSeek models to server-side search, other models to the Search API). Count calls from session events with the effective date.  _(was #8, minor feat)_
-6. **Pricing coverage panel.** _(first slice shipped v0.19.0: unpriced models with reasons and an override hint; still open: catalog verification date per provider, active overrides, StepFun grandfathering note.)_ Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
+6. ~~**Pricing coverage panel.**~~ _(shipped v0.19.0 gaps list + v0.20.0 coverage panel: catalog verification date per provider, priced/unpriced counts, active overrides, StepFun grandfathering note, copy-ready override template.)_ Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
 7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
 8. **Soft budget hints.** Daily/session budget in settings; when near the limit, the advisor highlights the cheapest next step (off-peak wait, compact, cheaper configured model). Advice only, never blocks.  _(was #12, minor feat)_
 9. ~~**Cache-break detector.**~~ _(shipped v0.18.0: advisor card lists the latest 3 breaks with cause and extra cost; follow-up idea: surface breaks per turn in the session drill-down and flag the dock when the latest turn broke the cache.)_ Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
@@ -90,6 +90,8 @@ queue and ship as patch releases.
 - [x] v0.16.3 — [Bugfix] Advisor parity with billing: Tokener unpublished cache-read models omitted; all-free sessions get a `free` coverage status.
 
 - [x] v0.16.2 — [UX] Advisor empty/unavailable guidance (why estimates are missing, try refresh, open Usage) in the card and dock.
+
+- [x] v0.20.0 — [Feature] Pricing coverage panel, [UX] copy-ready `pricingOverrides` template, [Bugfix] duplicate Pricing gaps in the drill-down. Follow-up idea: derive `CATALOG_VERIFIED_ON` from `pnpm check-prices` output instead of a manual constant.
 
 - [x] v0.16.1 — [Stability] DSH 0.2.3-alpha.3 compatibility pass (React 18/19 peers, fork/subagent/`/side` and SQLite usage fixtures). Follow-up: optional 0.2.3 dev-pin bump and live GUI start check (Stability #5).
 

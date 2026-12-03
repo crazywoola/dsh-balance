@@ -2,10 +2,11 @@ import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdviceCard, adviceMissingHintKey, formatCostParts } from '../src/client/AdviceCard.tsx'
-import { PricingGaps } from '../src/client/BillingTab.tsx'
+import { overrideTemplate, PricingCoverage, PricingGaps } from '../src/client/BillingTab.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
 import type { AdviceSuccess } from '../src/advice.ts'
+import { readFileSync } from 'node:fs'
 import { en } from '../src/client/locales.ts'
 
 const t: UsagePageProps['t'] = (key, values) => Object.entries(values ?? {}).reduce(
@@ -222,5 +223,65 @@ describe('pricing gaps list', () => {
   it('renders nothing without gaps, including older cached summaries', () => {
     expect(render(summary([]))).toBe('null')
     expect(render(summary(undefined))).toBe('null')
+  })
+})
+
+describe('pricing gap override template', () => {
+  it('builds a YAML entry per distinct model, using CNY for StepFun', () => {
+    const text = overrideTemplate([
+      { provider: 'deepseek', model: 'deepseek-x' },
+      { provider: 'deepseek', model: 'deepseek-x' },
+      { provider: 'stepfun', model: 'step-9' },
+    ])
+    expect(text.match(/- provider:/g)).toHaveLength(2)
+    expect(text).toContain('pricingOverrides:')
+    expect(text).toContain('cacheMissUsdPerMillion: 0 # fill in')
+    expect(text).toContain('outputCnyPerMillion: 0 # fill in')
+    expect(text).toContain('model: "deepseek-x"')
+  })
+
+  it('offers the template inside the gaps list', () => {
+    let root!: ReturnType<typeof create>
+    act(() => { root = create(createElement(PricingGaps, { summary: { pricingGaps: [{ provider: 'deepseek', model: 'deepseek-x', reason: 'unknown-model', requests: 1, inputTokens: 1, outputTokens: 1 }] } as never, t })) })
+    const text = JSON.stringify(root.toJSON())
+    act(() => { root.unmount() })
+    expect(text).toContain('pricingOverrides template')
+    expect(text).toContain('Copy')
+  })
+})
+
+describe('pricing coverage panel', () => {
+  const render = (pricingCoverage: unknown) => {
+    let root!: ReturnType<typeof create>
+    act(() => { root = create(createElement(PricingCoverage, { summary: { pricingCoverage } as never, t })) })
+    const text = JSON.stringify(root.toJSON())
+    act(() => { root.unmount() })
+    return text
+  }
+
+  it('shows verification date, counts, overrides (flagging unused ones) and the StepFun note', () => {
+    const text = render([
+      { provider: 'stepfun', catalogVerified: '2026-12-02', pricedModels: 2, unpricedModels: 1, overrides: [{ model: 'step-a', used: true }, { model: 'step-b', used: false }], grandfathering: true },
+    ])
+    expect(text).toContain('Pricing coverage')
+    expect(text).toContain('catalog checked 2026-12-02')
+    expect(text).toContain('2 models priced, 1 unpriced')
+    expect(text).toContain('step-a, step-b (unused in this range)')
+    expect(text).toContain('grandfathering')
+  })
+
+  it('renders nothing for empty or absent coverage', () => {
+    expect(render([])).toBe('null')
+    expect(render(undefined)).toBe('null')
+  })
+})
+
+describe('session views render each panel once', () => {
+  it('does not render PricingGaps twice in a row (drill-down regression)', () => {
+    const lines = readFileSync(new URL('../src/client/BillingTab.tsx', import.meta.url), 'utf8').split('\n').map(line => line.trim())
+    lines.forEach((line, index) => {
+      if (line.startsWith('<PricingGaps')) expect(lines[index + 1]).not.toBe(line)
+    })
+    expect(lines.filter(line => line.startsWith('<PricingGaps'))).toHaveLength(3)
   })
 })

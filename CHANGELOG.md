@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-03
+
+### Added
+- [Feature] Pricing coverage panel: the usage summary now carries `pricingCoverage`, and the Usage page shows per provider the date the built-in catalog was last checked against the official source, priced vs. unpriced model counts, active `pricingOverrides` (marking ones unused in the range) and the StepFun grandfathered-rate caveat. zh, zh-TW and en stay in sync.
+
+### Changed
+- [UX] The Pricing gaps list now includes a collapsible, copy-ready `pricingOverrides` YAML template for the unpriced models (CNY fields for StepFun, USD otherwise) with a Copy button, so closing a gap no longer means hand-writing the config.
+- [UI] The coverage panel and template block follow the host theme and wrap at narrow widths.
+
+### Fixed
+- [Bugfix] The session drill-down under the all-sessions Usage view rendered the "Pricing gaps" list twice. It now renders once (regression test added).
+
 ## [0.19.0] - 2026-12-03
 
 ### Added

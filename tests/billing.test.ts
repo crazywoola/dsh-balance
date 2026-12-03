@@ -602,3 +602,36 @@ describe('pricing gaps', () => {
     expect(summary.pricingGaps).toEqual([])
   })
 })
+
+describe('pricing coverage', () => {
+  const rec = (seq: number, provider: string, model: string, extra: Record<string, unknown>) => ({
+    sessionId: 's', seq, turn: seq, step: 0, time: '2026-12-03T02:00:00.000Z', provider, model,
+    inputTokens: 10, outputTokens: 2, cacheReadTokens: 5, cacheWriteTokens: 0, costUsd: 0.1, billingStatus: 'priced' as const, ...extra,
+  })
+
+  it('reports catalog verification, unpriced counts, overrides and StepFun grandfathering per provider', () => {
+    const overrides = normalizePricingOverrides([
+      { provider: 'deepseek', model: 'deepseek-x', cacheHitUsdPerMillion: 1, cacheMissUsdPerMillion: 1, outputUsdPerMillion: 1 },
+      { provider: 'deepseek', model: 'deepseek-unused', cacheHitUsdPerMillion: 1, cacheMissUsdPerMillion: 1, outputUsdPerMillion: 1 },
+    ])
+    const { summary } = aggregateBillingRecords([{ sessionId: 's', title: 't', records: [
+      rec(1, 'deepseek', 'deepseek-x', {}),
+      rec(2, 'deepseek', 'deepseek-new', { billingStatus: 'unpriced', costUsd: null, unknownReason: 'unknown-model' }),
+      rec(3, 'stepfun', 'step-5-preview', {}),
+    ] }], { timeZone: 'UTC', pricingOverrides: overrides })
+    expect(summary.pricingCoverage).toEqual([
+      { provider: 'deepseek', catalogVerified: '2026-12-02', pricedModels: 1, unpricedModels: 1,
+        overrides: [{ model: 'deepseek-unused', used: false }, { model: 'deepseek-x', used: true }], grandfathering: false },
+      { provider: 'stepfun', catalogVerified: '2026-12-02', pricedModels: 1, unpricedModels: 0, overrides: [], grandfathering: true },
+    ])
+  })
+
+  it('lists a provider that only has overrides, and no providers for empty usage', () => {
+    const overrides = normalizePricingOverrides([{ provider: 'tokener', model: 'm', cacheHitUsdPerMillion: 1, cacheMissUsdPerMillion: 1, outputUsdPerMillion: 1 }])
+    const { summary } = aggregateBillingRecords([], { timeZone: 'UTC', pricingOverrides: overrides })
+    expect(summary.pricingCoverage).toEqual([
+      { provider: 'tokener', catalogVerified: '2026-12-02', pricedModels: 0, unpricedModels: 0, overrides: [{ model: 'm', used: false }], grandfathering: false },
+    ])
+    expect(aggregateBillingRecords([], { timeZone: 'UTC' }).summary.pricingCoverage).toEqual([])
+  })
+})
