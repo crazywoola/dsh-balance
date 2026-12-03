@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { AdviceCard, cheapestStepOf } from './AdviceCard.tsx'
+import { AdviceCard, cheapestStepOf, latestCacheBreakOf } from './AdviceCard.tsx'
 import type { AdviceLoadOptions } from './AdviceCard.tsx'
 import type { AdviceApiResponse, AdviceStep } from '../advice.ts'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -76,9 +76,12 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
   const [now, setNow] = useState(() => new Date())
   const [adviceOpen, setAdviceOpen] = useState(readAdviceDockOpen)
   const [cheapest, setCheapest] = useState<AdviceStep>()
+  const [cacheBroke, setCacheBroke] = useState(false)
   const onAdviceResult = useCallback((value: AdviceApiResponse | undefined) => {
     // Keep the last known step while a refresh is pending so the toggle does not flicker.
-    if (value !== undefined) setCheapest(cheapestStepOf(value))
+    if (value === undefined) return
+    setCheapest(cheapestStepOf(value))
+    setCacheBroke(latestCacheBreakOf(value) !== undefined)
   }, [])
 
   useEffect(() => {
@@ -198,7 +201,7 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
         <span className="dsh-balance-dock-value">{summary}</span>
       </div>
       {loadAdvice === undefined ? null : <>
-        <button type="button" className="dsh-balance-dock-advice-toggle" aria-expanded={adviceOpen}
+        <button type="button" className="dsh-balance-dock-advice-toggle" aria-expanded={adviceOpen} data-cache-break={cacheBroke && !adviceOpen ? 'true' : undefined}
           onClick={() => {
             setAdviceOpen(open => {
               const next = !open
@@ -209,6 +212,7 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
           {adviceOpen ? t('advice.dockCollapse')
             : cheapest === undefined ? t('advice.dockToggle')
               : t('advice.dockToggleCheapest', { step: t(`advice.step.${cheapest}` as DshBalanceLocaleKey) })}
+          {cacheBroke && !adviceOpen ? <span className="dsh-balance-dock-break"> · {t('advice.dockCacheBroke')}</span> : null}
         </button>
         <AdviceCard compact hidden={!adviceOpen} onResult={onAdviceResult} sessionId={String(sessionId)} {...(provider === undefined ? {} : { provider })} {...(model === undefined ? {} : { model })} loadAdvice={loadAdvice} t={t} />
       </>}

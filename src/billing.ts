@@ -330,6 +330,16 @@ export interface UsageSessionAggregate extends UsageTotals {
   title: string
 }
 
+/** Models whose requests could not be priced, grouped by reason; drives the "Pricing gaps" list. */
+export interface UsagePricingGap {
+  provider: string
+  model: string
+  reason: BillingUnknownReason
+  requests: number
+  inputTokens: number
+  outputTokens: number
+}
+
 export interface UsageSummary {
   timeZone: string
   usdToCny: number | null
@@ -341,6 +351,8 @@ export interface UsageSummary {
   byDay: UsageDayAggregate[]
   byWeekdayHour: UsageHourAggregate[]
   bySession: UsageSessionAggregate[]
+  /** Unpriced models with the reason, most requests first; absent in older cached summaries. */
+  pricingGaps?: UsagePricingGap[]
 }
 
 export interface UsageAllSuccess {
@@ -702,9 +714,19 @@ function aggregateRecords(
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   const days = new Map<string, MutableTotals & { date: string }>()
   const sessions = new Map<string, MutableTotals & { sessionId: string; title: string }>()
+  const gaps = new Map<string, UsagePricingGap>()
 
   for (const record of records) {
     addTotals(totals, record)
+    if (record.billingStatus === 'unpriced') {
+      const reason = record.unknownReason ?? 'missing-usage'
+      const gapKey = JSON.stringify([record.provider, record.model, reason])
+      const gap = gaps.get(gapKey) ?? { provider: record.provider ?? 'unknown', model: record.model ?? 'unknown', reason, requests: 0, inputTokens: 0, outputTokens: 0 }
+      gap.requests += 1
+      gap.inputTokens += record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens
+      gap.outputTokens += record.outputTokens
+      gaps.set(gapKey, gap)
+    }
     const provider = record.provider ?? 'unknown'
     const providerTotal = providers.get(provider) ?? { ...emptyTotals(), provider }
     addTotals(providerTotal, record)
@@ -749,6 +771,7 @@ function aggregateRecords(
     byWeekdayHour: [...hours.values()].map(toAggregate).sort((a, b) => a.weekday - b.weekday || a.hour - b.hour),
     byDay: [...days.values()].map(value => ({ ...toAggregate(value), date: value.date })),
     bySession: [...sessions.values()].map(value => ({ ...toAggregate(value), sessionId: value.sessionId, title: value.title })),
+    pricingGaps: [...gaps.values()].sort((a, b) => b.requests - a.requests || `${a.provider}/${a.model}`.localeCompare(`${b.provider}/${b.model}`)),
   }
   summary.byProvider.sort((a, b) => b.requests - a.requests || a.provider.localeCompare(b.provider))
   summary.byModel.sort((a, b) => b.requests - a.requests || `${a.provider}/${a.model}`.localeCompare(`${b.provider}/${b.model}`))

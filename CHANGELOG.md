@@ -8,6 +8,15 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-03
+
+### Added
+- [Feature] Pricing-gap report: the usage summary now carries `pricingGaps` (unpriced requests grouped by provider, model and reason). The Usage page and session view show a "Pricing gaps" list naming each unpriced model, why it is unpriced, how many requests are affected, and a pointer to `pricingOverrides` to close the gap. zh, zh-TW and en stay in sync.
+- [UX] The collapsed composer-dock advisor toggle now adds an orange "cache just broke" note when the most recent priced request collapsed the cache-hit share, so a cold cache is visible without expanding the card. Cache breaks gained a `latest` flag for this.
+
+### Fixed
+- [Bugfix] Cache-break detection ordered requests by ISO text, which misorders records whose timestamps carry different UTC offsets (for example `+08:00` versus `Z`) and could invent or hide breaks. Requests are now ordered by instant.
+
 ## [0.18.0] - 2026-12-03
 
 ### Added

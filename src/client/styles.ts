@@ -272,6 +272,11 @@ export const balanceStyles = `
   text-underline-offset: 2px;
   vertical-align: middle;
 }
+.dsh-balance-dock-advice-toggle[data-cache-break='true'] .dsh-balance-dock-break { color: var(--dsw-alias-state-warn-primary, #d99525); }
+.dsh-billing-gaps { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--dsw-alias-state-warn-primary, #d99525); border-radius: 6px; background: var(--dsw-alias-bg-secondary, transparent); }
+.dsh-billing-gaps h4 { margin: 0; font-size: 12px; }
+.dsh-billing-gaps ul { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.dsh-billing-gaps p { margin: 0; font-size: 11px; color: var(--ledger-muted, inherit); }
 .dsh-balance-dock-advice-toggle:hover { color: var(--dsw-alias-label-secondary); }
 .dsh-balance-dock-advice-toggle:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; border-radius: 4px; }
 .dsh-advice-dock { margin-top: 4px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 18px; white-space: normal; }

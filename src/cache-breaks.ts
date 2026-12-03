@@ -21,6 +21,8 @@ export interface CacheBreak {
   provider: string
   model: string
   cause: CacheBreakCause
+  /** True when this is the most recent priced request, i.e. the next turn starts from a freshly broken cache. */
+  latest: boolean
   previousHitRatio: number
   hitRatio: number
   /** Estimated extra spend versus keeping the previous cache-hit prefix; native currency of the price. */
@@ -35,6 +37,14 @@ function promptTokens(record: UsageRequestRecord): number {
 function hitRatio(record: UsageRequestRecord): number {
   const total = promptTokens(record)
   return total === 0 ? 0 : record.cacheReadTokens / total
+}
+
+/** Chronological order; ISO strings with different UTC offsets do not sort correctly as text. */
+function compareTime(left: string, right: string): number {
+  const a = Date.parse(left)
+  const b = Date.parse(right)
+  if (Number.isFinite(a) && Number.isFinite(b)) return a - b
+  return left.localeCompare(right)
 }
 
 function round(value: number, digits: number): number {
@@ -60,7 +70,7 @@ export function detectCacheBreaks(
 ): CacheBreak[] {
   const ordered = records
     .filter(record => record.billingStatus === 'priced' && record.provider !== null && record.model !== null && promptTokens(record) > 0)
-    .sort((left, right) => left.time.localeCompare(right.time) || left.seq - right.seq)
+    .sort((left, right) => compareTime(left.time, right.time) || left.seq - right.seq)
   const breaks: CacheBreak[] = []
   for (let index = 1; index < ordered.length; index++) {
     const previous = ordered[index - 1]!
@@ -82,6 +92,7 @@ export function detectCacheBreaks(
       provider: record.provider!,
       model: record.model!,
       cause,
+      latest: index === ordered.length - 1,
       previousHitRatio: round(before, 3),
       hitRatio: round(after, 3),
     }
