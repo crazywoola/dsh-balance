@@ -45,6 +45,7 @@ function emptyAdvice(overrides: Partial<AdviceSuccess> = {}): AdviceSuccess {
     sampleLimit: 8,
     tokenShape: null,
     alternatives: [],
+    cacheBreaks: [],
     coverage: { requests: 0, pricedRequests: 0, freeRequests: 0, unpricedRequests: 0, status: 'empty', catalog: [] },
     caveats: ['estimate-not-a-bill', 'no-priced-sample'],
     ...overrides,
@@ -169,5 +170,31 @@ describe('cheapest badge', () => {
       act(() => { root.unmount() })
       vi.unstubAllGlobals()
     })
+  })
+})
+
+describe('advice card cache breaks', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('lists recent cache breaks with cause and extra cost, and hides the section when empty', async () => {
+    const withBreak = emptyAdvice({
+      sampleSize: 1,
+      now: { kind: 'now', provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-03T04:00:00.000Z', period: 'off-peak', pricingVersion: 'v', costUsd: 0.1, combinedCny: null },
+      cacheBreaks: [{ sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'model-switch', previousHitRatio: 0.95, hitRatio: 0, extraCostUsd: 0.0123 }],
+    })
+    const render = async (value: AdviceSuccess) => {
+      let root!: ReturnType<typeof create>
+      await act(async () => { root = create(createElement(AdviceCard, { sessionId: 's', t, loadAdvice: () => Promise.resolve(value) })) })
+      const text = JSON.stringify(root.toJSON())
+      act(() => { root.unmount() })
+      return text
+    }
+    const shown = await render(withBreak)
+    expect(shown).toContain('Cache breaks')
+    expect(shown).toContain('95% → 0%')
+    expect(shown).toContain('model switched')
+    expect(shown).toContain('Extra cost about')
+    expect(await render(emptyAdvice())).not.toContain('Cache breaks')
   })
 })

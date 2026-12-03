@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdviceApiResponse, AdviceEstimate, AdviceSuccess } from '../advice.ts'
+import type { AdviceApiResponse, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak } from '../advice.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -19,6 +19,15 @@ export interface AdviceCardProps {
   t: PropsLocale<typeof LOCALE_NS>['t']
   usdToCny?: number | null
   compact?: boolean
+  /** Keeps the card mounted (so advice still loads) without rendering it. */
+  hidden?: boolean
+  /** Called with each loaded response, and with undefined while a reload is pending. */
+  onResult?: (result: AdviceApiResponse | undefined) => void
+}
+
+/** Cheapest step of a successful advice response, if any. */
+export function cheapestStepOf(result: AdviceApiResponse | undefined): AdviceStep | undefined {
+  return result?.ok === true ? result.cheapest : undefined
 }
 
 function combined(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, rate: number | null | undefined): number | null {
@@ -77,7 +86,7 @@ function AdviceNextStep({ compact, title, hint, loading, onRefresh, t }: {
 }
 
 /** Session-shaped next-turn estimates. Prompt text is never requested or rendered. */
-export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny = null, compact = false }: AdviceCardProps) {
+export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny = null, compact = false, hidden = false, onResult }: AdviceCardProps) {
   const [result, setResult] = useState<AdviceApiResponse>()
   const [loading, setLoading] = useState(true)
   const [refreshNonce, setRefreshNonce] = useState(0)
@@ -100,8 +109,11 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
     return () => { controller.abort() }
   }, [loadAdvice, sessionId, provider, model, refreshNonce])
 
+  useEffect(() => { onResult?.(result) }, [result, onResult])
+
   const locale = t('locale.tag')
   const onRefresh = () => { setRefreshNonce(value => value + 1) }
+  if (hidden) return null
   if (loading && result === undefined) {
     return <p className={compact ? 'dsh-advice-dock' : 'dsh-balance-status'} role="status">{t('advice.loading')}</p>
   }
@@ -176,6 +188,23 @@ function EstimateRow({ label, estimate, t, usdToCny, locale, best = false }: {
   )
 }
 
+function CacheBreakRow({ item, t, usdToCny, locale }: { item: CacheBreak; t: AdviceCardProps['t']; usdToCny: number | null; locale: string }) {
+  const percent = (value: number) => `${Math.round(value * 100)}%`
+  const extra = item.extraCostUsd !== undefined || item.extraCostCny !== undefined
+  return (
+    <li className="dsh-advice-break">
+      {t('advice.cacheBreak', {
+        time: formatClockTime(new Date(item.time), locale),
+        model: item.model,
+        before: percent(item.previousHitRatio),
+        after: percent(item.hitRatio),
+        cause: t(`advice.cacheBreakCause.${item.cause}` as DshBalanceLocaleKey),
+      })}
+      {extra ? <> · {t('advice.cacheBreakExtra')} <CostText inline estimate={{ costUsd: item.extraCostUsd ?? null, combinedCny: null, ...(item.extraCostCny === undefined ? {} : { costCny: item.extraCostCny }) }} locale={locale} usdToCny={usdToCny} t={t} /></> : null}
+    </li>
+  )
+}
+
 function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   advice: AdviceSuccess
   t: AdviceCardProps['t']
@@ -225,6 +254,14 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
           {advice.alternatives.map(item => (
             <EstimateRow key={`${item.provider}:${item.model}:${item.pricingVersion}`} label={t('advice.alternative')} estimate={item} t={t} usdToCny={usdToCny} locale={locale} />
           ))}
+        </div>
+      ) : null}
+      {advice.cacheBreaks.length > 0 ? (
+        <div className="dsh-advice-breaks">
+          <p className="dsh-advice-meta"><strong>{t('advice.cacheBreaks')}</strong></p>
+          <ul className="dsh-advice-caveats">
+            {advice.cacheBreaks.map(item => <CacheBreakRow key={`${item.sessionId}:${item.seq}`} item={item} t={t} usdToCny={usdToCny} locale={locale} />)}
+          </ul>
         </div>
       ) : null}
       <p className="dsh-advice-meta">{t(`advice.coverage.${advice.coverage.status}` as DshBalanceLocaleKey, {

@@ -85,9 +85,9 @@ describe('pricing page parsers', () => {
       cacheMissCnyPerMillion: 7,
       outputCnyPerMillion: 20,
     })
-    expect(tracked['step-5']).toBeUndefined()
+    expect(tracked['step-5']).toEqual(tracked['step-5-preview'])
     const live = parseStepFunTextPricingTable(readPricing('stepfun-live.html'))
-    expect(live['step-5']).toEqual(live['step-5-preview'])
+    expect(live['step-6']).toEqual(live['step-5-preview'])
     expect(Object.keys(live)).toContain('step-1o-turbo-vision')
   })
 
@@ -129,13 +129,13 @@ describe('catalog diff', () => {
     expect(exitCodeFor(result)).toBe(0)
   })
 
-  it('reports StepFun official_only models such as step-5', () => {
+  it('reports StepFun official_only models such as a newly listed step-6', () => {
     const result = diffOfficialCatalog(expected, matchingLive({
       stepfunCny: parseStepFunTextPricingTable(readPricing('stepfun-live.html')),
     }))
     expect(result.status).toBe('drift')
     expect(result.findings).toEqual([
-      expect.objectContaining({ kind: 'official_only', provider: 'stepfun', model: 'step-5' }),
+      expect.objectContaining({ kind: 'official_only', provider: 'stepfun', model: 'step-6' }),
     ])
     expect(exitCodeFor(result)).toBe(1)
   })
@@ -200,6 +200,6 @@ describe('check-prices CLI', () => {
     const drift = spawnSync(process.execPath, [script, '--fixture-dir', driftDir], { encoding: 'utf8' })
     expect(drift.status).toBe(1)
     expect(drift.stdout).toContain('official_only')
-    expect(drift.stdout).toContain('step-5')
+    expect(drift.stdout).toContain('step-6')
   })
 })

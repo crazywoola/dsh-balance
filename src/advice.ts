@@ -2,6 +2,8 @@ import { findBalanceProvider } from './providers.ts'
 import { beijingDateKey, isBeyondHolidayCalendar, isPeakHour, nextPeriodChange, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 import type { BillingPrice, BillingUsage, UsageFailure, UsageRequestRecord } from './billing.ts'
 import { calculateRequestCost, resolveBillingPrice } from './billing.ts'
+import { detectCacheBreaks } from './cache-breaks.ts'
+import type { CacheBreak } from './cache-breaks.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
 
 export const ADVICE_ROUTE = '/dsh-balance/api/advice'
@@ -13,9 +15,11 @@ export const COMPACT_SUMMARY_TOKENS = 4000
 /** Official models offered as alternatives when that provider is configured. Tokener is session/current only. */
 const ADVICE_CATALOG_MODELS: Readonly<Record<string, readonly string[]>> = {
   deepseek: ['deepseek-flash', 'deepseek-v4-pro'],
-  stepfun: ['step-5-preview', 'step-3.7-flash', 'step-3.5-flash', 'step-3.5-flash-2603', 'step-1o-turbo-vision'],
+  stepfun: ['step-5', 'step-5-preview', 'step-3.7-flash', 'step-3.5-flash', 'step-3.5-flash-2603', 'step-1o-turbo-vision'],
   tokener: [],
 }
+
+export type { CacheBreak, CacheBreakCause } from './cache-breaks.ts'
 
 export type AdvicePeriod = 'peak' | 'off-peak' | 'standard'
 export type AdviceCaveat =
@@ -70,6 +74,8 @@ export interface AdviceSuccess {
   /** Cheapest next step for the current model among now / after-change / fresh / compact; omitted when fewer than two steps are comparable or all tie. */
   cheapest?: AdviceStep
   alternatives: AdviceEstimate[]
+  /** Newest-first turns where the cache-hit share collapsed; empty when none. */
+  cacheBreaks: CacheBreak[]
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
@@ -385,7 +391,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   const unpricedRequests = input.records.filter(record => record.billingStatus === 'unpriced').length
   const estimates = [now, afterChange, fresh, compact, ...alternatives]
   const usedStep5Standard = estimates.some(item =>
-    item?.provider === 'stepfun' && item.model === 'step-5-preview' && item.pricingVersion !== 'stepfun-reference-2026-09-30')
+    item?.provider === 'stepfun' && (item.model === 'step-5-preview' || item.model === 'step-5') && item.pricingVersion !== 'stepfun-reference-2026-09-30')
   const usedTokener = estimates.some(item => item?.provider === 'tokener')
   const omittedCurrent = current !== undefined && tokenShape !== undefined && now === undefined
   const omittedAlternatives = tokenShape !== undefined && candidates.some(candidate =>
@@ -427,6 +433,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(compact === undefined ? {} : { compact }),
     ...(cheapest === undefined ? {} : { cheapest }),
     alternatives,
+    cacheBreaks: detectCacheBreaks(input.records, overrides),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     coverage: {
       requests: input.records.length,

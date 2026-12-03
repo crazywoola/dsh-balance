@@ -88,6 +88,15 @@ const STEPFUN_CURRENT_PRICES: readonly (StepFunRates & { model: string; effectiv
     outputCnyPerMillion: 20,
   },
   {
+    // Official text pricing (checked 2026-12-02) lists step-5 at the same standard rates as step-5-preview.
+    model: 'step-5',
+    effectiveFrom: STEPFUN_STEP5_STANDARD_HIT_FROM,
+    pricingVersion: STEPFUN_PRICING_VERSION,
+    cacheHitCnyPerMillion: 0.70,
+    cacheMissCnyPerMillion: 7,
+    outputCnyPerMillion: 20,
+  },
+  {
     model: 'step-1o-turbo-vision',
     effectiveFrom: 0,
     pricingVersion: STEPFUN_PRICING_VERSION,

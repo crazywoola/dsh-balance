@@ -291,6 +291,8 @@ export const balanceStyles = `
 .dsh-advice-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .dsh-advice-meta, .dsh-advice-caveats li { overflow-wrap: anywhere; }
 .dsh-advice-row small { flex-basis: 100%; color: var(--ledger-muted); font-size: 11px; }
+.dsh-advice-breaks { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--ledger-line); }
+.dsh-advice-break { overflow-wrap: anywhere; }
 .dsh-advice-best { color: var(--dsw-alias-label-success, #1a7f37); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .dsh-advice-alternatives { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ledger-line); }
 .dsh-advice-caveats { margin: 0; padding-left: 18px; color: var(--ledger-muted); font-size: 11px; line-height: 1.6; }
