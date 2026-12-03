@@ -556,6 +556,7 @@ function adviceSuccess(): AdviceSuccess {
 }
 
 it('keeps the composer next-turn estimate collapsed (but preloaded) until opened and does not stretch the dock', async () => {
+  stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
   let root!: ReactTestRenderer
@@ -668,6 +669,7 @@ it('shows the next-turn card on the session Usage tab without prompt text', asyn
 })
 
 it('names the cheapest next step on the collapsed dock toggle', async () => {
+  stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
     .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change' })
@@ -685,6 +687,7 @@ it('names the cheapest next step on the collapsed dock toggle', async () => {
 })
 
 it('keeps the plain toggle label when no step is cheapest or advice fails', async () => {
+  stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
     .mockRejectedValue(new Error('boom'))
