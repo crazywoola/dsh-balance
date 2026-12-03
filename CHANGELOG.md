@@ -8,6 +8,21 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-03
+
+### Added
+- [Feature] Cache-break detector: the advice API returns `cacheBreaks` and the advisor card lists the latest three turns where the cache-hit share collapsed (previous hit ≥ 50%, drop ≥ 40 points, prompt ≥ 2,000 tokens), with a likely cause (model switched, context shrank after a compaction, prefix changed) and the estimated extra cost versus keeping the prefix, in the price's own currency. zh, zh-TW and en stay in sync; method documented in `docs/estimates*.md`.
+
+### Changed
+- [UX] The collapsed composer-dock toggle now names the cheapest next step (for example “Next-turn estimate · waiting is cheapest”) so the row is useful without expanding. The advisor preloads while collapsed; the toggle keeps the plain label when no step is cheapest or the estimate is unavailable.
+- [UI] Cache breaks render as a compact, wrapping list under the card's coverage line, separated by a divider; the preview fixture includes one.
+
+### Fixed
+- [Bugfix] StepFun `step-5` is now priced (same standard CNY rates as `step-5-preview`: 7 / 0.70 / 20 per million) and offered as an advisor alternative. `pnpm check-prices` no longer reports it as official-only drift.
+
+### Stability
+- [Stability] Price-drift test fixtures now cover a newly listed official model (`step-6`) so unknown-model detection stays tested after `step-5` was tracked.
+
 ## [0.17.3] - 2026-12-02
 
 ### Fixed

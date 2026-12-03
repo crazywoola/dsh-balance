@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseStepFunBalance, queryProviderBalance } from '../src/balance.ts'
 import { findBalanceProvider } from '../src/providers.ts'
+import { resolveBillingPrice } from '../src/billing.ts'
 
 const fixture = { object: 'account', type: 'prepaid', balance: 12.34, total_cash_balance: 100, total_voucher_balance: 26 }
 const options = { apiKey: 'test-stepfun-secret', baseUrl: 'https://api.stepfun.com/v1', timeoutMs: 1000 }
@@ -59,4 +60,14 @@ it('classifies timeouts while reading the response body', async () => {
   const response = new Response()
   vi.spyOn(response, 'json').mockRejectedValue(new DOMException('aborted', 'AbortError'))
   await expect(queryProviderBalance('stepfun', { ...options, fetchImpl: async () => response })).rejects.toMatchObject({ code: 'UPSTREAM_TIMEOUT', httpStatus: 504 })
+})
+
+describe('step-5 list price', () => {
+  it('prices step-5 at the same standard rates as step-5-preview', () => {
+    const at = Date.parse('2026-12-03T00:00:00Z')
+    const step5 = resolveBillingPrice('stepfun', 'step-5', at)
+    const preview = resolveBillingPrice('stepfun', 'step-5-preview', at)
+    expect(step5).toMatchObject({ currency: 'CNY', cacheHitCnyPerMillion: 0.70, cacheMissCnyPerMillion: 7, outputCnyPerMillion: 20 })
+    expect(step5?.pricingVersion).toBe(preview?.pricingVersion)
+  })
 })

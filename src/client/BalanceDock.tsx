@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { AdviceCard } from './AdviceCard.tsx'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { AdviceCard, cheapestStepOf } from './AdviceCard.tsx'
 import type { AdviceLoadOptions } from './AdviceCard.tsx'
-import type { AdviceApiResponse } from '../advice.ts'
+import type { AdviceApiResponse, AdviceStep } from '../advice.ts'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
@@ -9,7 +9,7 @@ import { findBalanceProvider } from '../providers.ts'
 import type { BalanceProviderId } from '../providers.ts'
 import type { BalanceApiResponse } from '../types.ts'
 import { displayAmount, formatClockTime } from './format.ts'
-import type { LOCALE_NS } from './locales.ts'
+import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import { isPeakHour, nextPeriodChange, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 
 const REFRESH_INTERVAL_MS = 60_000
@@ -75,6 +75,11 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
   const [result, setResult] = useState<BalanceApiResponse>()
   const [now, setNow] = useState(() => new Date())
   const [adviceOpen, setAdviceOpen] = useState(readAdviceDockOpen)
+  const [cheapest, setCheapest] = useState<AdviceStep>()
+  const onAdviceResult = useCallback((value: AdviceApiResponse | undefined) => {
+    // Keep the last known step while a refresh is pending so the toggle does not flicker.
+    if (value !== undefined) setCheapest(cheapestStepOf(value))
+  }, [])
 
   useEffect(() => {
     if (typeof document === 'undefined') {
@@ -201,9 +206,11 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
               return next
             })
           }}>
-          {t(adviceOpen ? 'advice.dockCollapse' : 'advice.dockToggle')}
+          {adviceOpen ? t('advice.dockCollapse')
+            : cheapest === undefined ? t('advice.dockToggle')
+              : t('advice.dockToggleCheapest', { step: t(`advice.step.${cheapest}` as DshBalanceLocaleKey) })}
         </button>
-        {adviceOpen ? <AdviceCard compact sessionId={String(sessionId)} {...(provider === undefined ? {} : { provider })} {...(model === undefined ? {} : { model })} loadAdvice={loadAdvice} t={t} /> : null}
+        <AdviceCard compact hidden={!adviceOpen} onResult={onAdviceResult} sessionId={String(sessionId)} {...(provider === undefined ? {} : { provider })} {...(model === undefined ? {} : { model })} loadAdvice={loadAdvice} t={t} />
       </>}
     </div>
   )

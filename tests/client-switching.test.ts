@@ -548,13 +548,14 @@ function adviceSuccess(): AdviceSuccess {
     afterChange: { kind: 'after-change', provider: 'deepseek', model: 'deepseek-flash', at: '2026-09-10T06:00:00.000Z', period: 'peak', pricingVersion: 'deepseek-flash-2026-09-10', costUsd: 1.506, combinedCny: null },
     fresh: { kind: 'fresh', provider: 'deepseek', model: 'deepseek-flash', at: '2026-09-10T04:00:00.000Z', period: 'off-peak', pricingVersion: 'deepseek-flash-2026-09-10', costUsd: 0.9, combinedCny: null },
     alternatives: [{ kind: 'alternative', provider: 'deepseek', model: 'deepseek-v4-pro', at: '2026-09-10T04:00:00.000Z', period: 'off-peak', pricingVersion: 'deepseek-v4-2026-08-17', costUsd: 2.662, combinedCny: null }],
+    cacheBreaks: [],
     cacheSavings: { costUsd: 0.147, combinedCny: null },
     coverage: { requests: 1, pricedRequests: 1, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [{ provider: 'deepseek', pricingVersion: 'deepseek-flash-2026-09-10' }] },
     caveats: ['estimate-not-a-bill', 'shape-may-differ'],
   }
 }
 
-it('keeps the composer next-turn estimate collapsed until opened and does not stretch the dock', async () => {
+it('keeps the composer next-turn estimate collapsed (but preloaded) until opened and does not stretch the dock', async () => {
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
   let root!: ReactTestRenderer
@@ -562,7 +563,8 @@ it('keeps the composer next-turn estimate collapsed until opened and does not st
     root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
     roots.push(root)
   })
-  expect(loadAdvice).not.toHaveBeenCalled()
+  // Advice preloads so the collapsed toggle can name the cheapest step, but the body stays hidden.
+  expect(loadAdvice).toHaveBeenCalledOnce()
   expect(JSON.stringify(root.toJSON())).toContain('Next-turn estimate')
   expect(JSON.stringify(root.toJSON())).not.toContain('Fresh session')
   expect(root.root.findByProps({ className: 'dsh-balance-dock-shell' }).props.className).toBe('dsh-balance-dock-shell')
@@ -663,4 +665,33 @@ it('shows the next-turn card on the session Usage tab without prompt text', asyn
   expect(json).toContain('published-rate estimates, not an official bill')
   expect(json).toContain('deepseek-v4-pro')
   expect(json).not.toContain('SECRET_PROMPT')
+})
+
+it('names the cheapest next step on the collapsed dock toggle', async () => {
+  const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
+  const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
+    .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change' })
+  let root!: ReactTestRenderer
+  await act(async () => {
+    root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+    roots.push(root)
+  })
+  const toggle = () => root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' })
+  expect(toggle().children.join('')).toBe('Next-turn estimate · waiting is cheapest')
+  await act(async () => { toggle().props.onClick() })
+  expect(toggle().children.join('')).toBe('Hide estimate')
+  await act(async () => { toggle().props.onClick() })
+  expect(toggle().children.join('')).toBe('Next-turn estimate · waiting is cheapest')
+})
+
+it('keeps the plain toggle label when no step is cheapest or advice fails', async () => {
+  const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
+  const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
+    .mockRejectedValue(new Error('boom'))
+  let root!: ReactTestRenderer
+  await act(async () => {
+    root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+    roots.push(root)
+  })
+  expect(root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).children.join('')).toBe('Next-turn estimate')
 })

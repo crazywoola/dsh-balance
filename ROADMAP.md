@@ -1,6 +1,6 @@
 # Roadmap
 
-Last researched: 2026-12-02. This is the ranked backlog for the automated
+Last researched: 2026-12-03. This is the ranked backlog for the automated
 evolution routine. Each item is sized to ship as one release in a single run:
 implement → `pnpm check` → PR → squash-merge → tag → GitHub release.
 Take the highest unchecked item, unless an upstream break or a pricing change
@@ -38,7 +38,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
 3. ~~**Free requests in the advice sample.**~~ _(shipped v0.16.3 as a `free` coverage status; free requests stay out of the sample)_ Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
 4. ~~**Free-only session hint.**~~ _(shipped v0.17.3)_ When coverage is `free`, show a dedicated card hint ("requests were free, nothing to estimate") instead of the generic empty hint.  _(patch fix)_
-5. **StepFun `step-5` list price.** Official StepFun text pricing (checked 2026-12-02) lists `step-5` at the same standard CNY rates as `step-5-preview` (7 / 0.70 / 20 per million). The plugin does not estimate it yet; `pnpm check-prices` reports it as official-only drift.  _(patch fix)_
+5. ~~**StepFun `step-5` list price.**~~ _(shipped v0.18.0)_ Official StepFun text pricing (checked 2026-12-02) lists `step-5` at the same standard CNY rates as `step-5-preview` (7 / 0.70 / 20 per million). The plugin does not estimate it yet; `pnpm check-prices` reports it as official-only drift.  _(patch fix)_
 
 ### Features
 
@@ -50,7 +50,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 6. **Pricing coverage panel.** Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
 7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
 8. **Soft budget hints.** Daily/session budget in settings; when near the limit, the advisor highlights the cheapest next step (off-peak wait, compact, cheaper configured model). Advice only, never blocks.  _(was #12, minor feat)_
-9. **Cache-break detector.** Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
+9. ~~**Cache-break detector.**~~ _(shipped v0.18.0: advisor card lists the latest 3 breaks with cause and extra cost; follow-up idea: surface breaks per turn in the session drill-down and flag the dock when the latest turn broke the cache.)_ Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
 10. **Official DeepSeek CNY list prices.** The Chinese official pricing page publishes CNY rates that do not match official USD times a single FX rate (Flash implies about 6.67, Pro about 6.82). The plugin today uses official USD plus optional `usdToCny`. Offer official CNY DeepSeek estimates for accounts billed in CNY, without inventing a rate for mixed-currency totals.  _(patch feat; product decision on when to use CNY vs USD)_
 
 ### UX
@@ -58,7 +58,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 1. ~~**Docs refresh.**~~ _(shipped v0.15.3)_ Current screenshots (advisor card, session drill-down), advisor docs and the planned-but-unshipped `dsh_balance_advise` note in README/README_EN, plus `docs/estimates.md` (zh/en).
 2. ~~**Advisor empty/unavailable guidance.**~~ _(shipped v0.16.2)_ When there is no priced sample, or advice fails to load, the card and dock now include a short next step and a refresh button instead of only a status line.
 3. ~~**Remember dock expanded state.**~~ _(shipped v0.17.2)_ Persist the composer-dock advisor open/closed state in the tab (sessionStorage) so it does not collapse on every navigation within a session.  _(patch ux)_
-4. **Collapsed dock names the cheapest step.** When an estimate is available, the collapsed toggle could mention the cheapest next step (for example “Next-turn estimate · wait is cheapest”) so the row is useful without expanding. Keep it short; zh, zh-TW and en in sync.  _(patch ux)_
+4. ~~**Collapsed dock names the cheapest step.**~~ _(shipped v0.18.0)_ When an estimate is available, the collapsed toggle could mention the cheapest next step (for example “Next-turn estimate · wait is cheapest”) so the row is useful without expanding. Keep it short; zh, zh-TW and en in sync.  _(patch ux)_
 
 ### UI
 
@@ -70,6 +70,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.18.0 — [Feature] Cache-break detector; [UX] collapsed dock names the cheapest step; [Bugfix] StepFun `step-5` priced; [UI] cache-break list on the card; [Stability] drift fixtures cover unknown models.
 
 - [x] v0.17.3 — [Bugfix] Dedicated free-session hint on the advisor card and composer dock (zh / zh-TW / en).
 
