@@ -686,6 +686,41 @@ it('names the cheapest next step on the collapsed dock toggle', async () => {
   expect(toggle().children.join('')).toBe('Next-turn estimate · waiting is cheapest')
 })
 
+it('flags a just-broken cache on the collapsed dock toggle only', async () => {
+  stubSessionStorage()
+  const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
+  const breakRow = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: true, previousHitRatio: 0.9, hitRatio: 0 }
+  const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
+    .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change', cacheBreaks: [breakRow] })
+  let root!: ReactTestRenderer
+  await act(async () => {
+    root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+    roots.push(root)
+  })
+  const toggle = () => root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' })
+  expect(toggle().props['data-cache-break']).toBe('true')
+  expect(root.root.findByProps({ className: 'dsh-balance-dock-break' }).children.join('')).toBe(' · cache just broke')
+  await act(async () => { toggle().props.onClick() })
+  expect(toggle().props['data-cache-break']).toBeUndefined()
+  expect(toggle().children.join('')).toBe('Hide estimate')
+})
+
+it('does not flag the dock for an older cache break', async () => {
+  stubSessionStorage()
+  const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
+  const older = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: false, previousHitRatio: 0.9, hitRatio: 0 }
+  const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
+    .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change', cacheBreaks: [older] })
+  let root!: ReactTestRenderer
+  await act(async () => {
+    root = create(createElement(BalanceDock, { ...dockProps(directory(), loadBalance), loadAdvice }))
+    roots.push(root)
+  })
+  const toggle = root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' })
+  expect(toggle.props['data-cache-break']).toBeUndefined()
+  expect(root.root.findAllByProps({ className: 'dsh-balance-dock-break' })).toHaveLength(0)
+})
+
 it('keeps the plain toggle label when no step is cheapest or advice fails', async () => {
   stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))

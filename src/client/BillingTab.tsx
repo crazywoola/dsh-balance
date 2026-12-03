@@ -260,6 +260,22 @@ function SummaryCards({ summary, t, comparison, showProjection = true, usdToCny 
   )
 }
 
+/** Unpriced models with the reason, so a gap can be closed with a pricing override. */
+export function PricingGaps({ summary, t }: { summary: UsageSummary; t: BillingOverviewProps['t'] }) {
+  const gaps = summary.pricingGaps ?? []
+  if (gaps.length === 0) return null
+  const locale = t('locale.tag')
+  return <section className="dsh-billing-gaps" aria-label={t('billing.gaps')}>
+    <h4>{t('billing.gaps')}</h4>
+    <ul>
+      {gaps.map(gap => <li key={`${gap.provider}:${gap.model}:${gap.reason}`}>
+        <code>{findBalanceProvider(gap.provider)?.name ?? gap.provider} / {gap.model}</code> · {t(`billing.reason.${gap.reason}` as DshBalanceLocaleKey)} · {t('billing.gapRequests', { count: formatTokens(gap.requests, locale) })}
+      </li>)}
+    </ul>
+    <p>{t('billing.gapsHint')}</p>
+  </section>
+}
+
 /** Display-only exchange rate; the Host configuration wins when present. */
 function RateEditor({ value, configured, onChange, t }: {
   value: number | null
@@ -595,6 +611,7 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
           <SummaryCards summary={allResult.summary} t={t} usdToCny={effectiveRate}
             comparison={previousOptions === undefined ? undefined
               : <PeriodComparison load={load} previousOptions={previousOptions} current={allResult} t={t} />} />
+          <PricingGaps summary={allResult.summary} t={t} />
           <Punchcard summary={allResult.summary} t={t} />
           <UsageTables summary={allResult.summary} t={t} usdToCny={effectiveRate} category={category} onCategoryChange={setCategory} onSessionSelect={setDrill} />
           <p className="dsh-balance-meta">{t('billing.estimate')}</p>
@@ -602,6 +619,8 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
         </> : null}
         {sessionResult !== undefined ? <>
           <SummaryCards summary={sessionResult.summary} t={t} usdToCny={effectiveRate} showProjection={false} />
+          <PricingGaps summary={sessionResult.summary} t={t} />
+        <PricingGaps summary={sessionResult.summary} t={t} />
           {loadAdvice === undefined ? null : <AdviceCard sessionId={sessionResult.session.sessionId} loadAdvice={loadAdvice} t={t} usdToCny={effectiveRate} />}
           <p className="dsh-balance-meta">{t('billing.estimate')}</p>
           <SessionDetails key={sessionResult.session.sessionId} result={sessionResult} t={t} usdToCny={effectiveRate} />
@@ -638,6 +657,7 @@ export function BillingView({ loadUsage, loadAdvice, sessionId, useSession, useP
       {result !== undefined ? <ErrorMessage result={result} t={t} /> : null}
       {sessionResult !== undefined ? <>
         <SummaryCards summary={sessionResult.summary} t={t} usdToCny={effectiveRate} showProjection={false} />
+        <PricingGaps summary={sessionResult.summary} t={t} />
         {loadAdvice === undefined ? null : <AdviceCard sessionId={sessionId} loadAdvice={loadAdvice} t={t} usdToCny={effectiveRate} />}
         <p className="dsh-balance-meta">{t('billing.estimate')}</p>
         <SessionDetails key={sessionId} result={sessionResult} t={t} usdToCny={effectiveRate} />

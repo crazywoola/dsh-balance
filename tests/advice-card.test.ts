@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AdviceCard, adviceMissingHintKey, formatCostParts } from '../src/client/AdviceCard.tsx'
+import { PricingGaps } from '../src/client/BillingTab.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
 import type { AdviceSuccess } from '../src/advice.ts'
@@ -181,7 +182,7 @@ describe('advice card cache breaks', () => {
     const withBreak = emptyAdvice({
       sampleSize: 1,
       now: { kind: 'now', provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-03T04:00:00.000Z', period: 'off-peak', pricingVersion: 'v', costUsd: 0.1, combinedCny: null },
-      cacheBreaks: [{ sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'model-switch', previousHitRatio: 0.95, hitRatio: 0, extraCostUsd: 0.0123 }],
+      cacheBreaks: [{ sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'model-switch', latest: false, previousHitRatio: 0.95, hitRatio: 0, extraCostUsd: 0.0123 }],
     })
     const render = async (value: AdviceSuccess) => {
       let root!: ReturnType<typeof create>
@@ -196,5 +197,30 @@ describe('advice card cache breaks', () => {
     expect(shown).toContain('model switched')
     expect(shown).toContain('Extra cost about')
     expect(await render(emptyAdvice())).not.toContain('Cache breaks')
+  })
+})
+
+describe('pricing gaps list', () => {
+  const summary = (pricingGaps?: { provider: string; model: string; reason: 'unknown-model'; requests: number; inputTokens: number; outputTokens: number }[]) => ({ pricingGaps }) as never
+  const render = (value: never) => {
+    let root!: ReturnType<typeof create>
+    act(() => { root = create(createElement(PricingGaps, { summary: value, t })) })
+    const text = JSON.stringify(root.toJSON())
+    act(() => { root.unmount() })
+    return text
+  }
+
+  it('names each unpriced model, the reason and the override hint', () => {
+    const text = render(summary([{ provider: 'deepseek', model: 'deepseek-x', reason: 'unknown-model', requests: 1200, inputTokens: 5, outputTokens: 6 }]))
+    expect(text).toContain('Pricing gaps')
+    expect(text).toContain('deepseek-x')
+    expect(text).toContain('Unknown model pricing')
+    expect(text).toContain('1,200 requests')
+    expect(text).toContain('pricingOverrides')
+  })
+
+  it('renders nothing without gaps, including older cached summaries', () => {
+    expect(render(summary([]))).toBe('null')
+    expect(render(summary(undefined))).toBe('null')
   })
 })

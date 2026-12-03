@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import {
   aggregateBilling,
+  aggregateBillingRecords,
   calculateRequestCost,
   effectivePrices,
   extractSessionUsage,
@@ -573,5 +574,31 @@ describe('pricing overrides', () => {
     ]
     const { summary } = aggregateBilling([{ sessionId: 's', title: 'S', inheritedEventCount: 0, events }], { timeZone: 'UTC', pricingOverrides: overrides })
     expect(summary.totals.costUsd).toBe(2)
+  })
+})
+
+describe('pricing gaps', () => {
+  const rec = (seq: number, model: string | null, extra: Record<string, unknown>) => ({
+    sessionId: 's', seq, turn: seq, step: 0, time: '2026-12-03T02:00:00.000Z', provider: 'deepseek', model,
+    inputTokens: 10, outputTokens: 2, cacheReadTokens: 5, cacheWriteTokens: 0, costUsd: null, billingStatus: 'unpriced' as const, ...extra,
+  })
+
+  it('groups unpriced requests by provider, model and reason, most requests first', () => {
+    const { summary } = aggregateBillingRecords([{ sessionId: 's', title: 't', records: [
+      rec(1, 'deepseek-new', { unknownReason: 'unknown-model' }),
+      rec(2, 'deepseek-new', { unknownReason: 'unknown-model' }),
+      rec(3, 'deepseek-flash', { unknownReason: 'missing-usage' }),
+      rec(4, 'deepseek-flash', { billingStatus: 'priced', costUsd: 0.1 }),
+      rec(5, 'deepseek-flash', { billingStatus: 'free', costUsd: 0 }),
+    ] }], { timeZone: 'UTC' })
+    expect(summary.pricingGaps).toEqual([
+      { provider: 'deepseek', model: 'deepseek-new', reason: 'unknown-model', requests: 2, inputTokens: 30, outputTokens: 4 },
+      { provider: 'deepseek', model: 'deepseek-flash', reason: 'missing-usage', requests: 1, inputTokens: 15, outputTokens: 2 },
+    ])
+  })
+
+  it('is empty when everything is priced', () => {
+    const { summary } = aggregateBillingRecords([{ sessionId: 's', title: 't', records: [rec(1, 'deepseek-flash', { billingStatus: 'priced', costUsd: 0.1 })] }], { timeZone: 'UTC' })
+    expect(summary.pricingGaps).toEqual([])
   })
 })

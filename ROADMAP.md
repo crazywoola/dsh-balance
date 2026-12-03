@@ -34,6 +34,8 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 ### Bugfix
 
+0. _(new, unranked)_ Ideas to rank next: surface cache breaks per turn in the session drill-down; skip cache-break detection across a model/provider change that was intentionally chosen (currently reported as model-switch).
+
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
 3. ~~**Free requests in the advice sample.**~~ _(shipped v0.16.3 as a `free` coverage status; free requests stay out of the sample)_ Zero-cost (`free`) requests are excluded from the next-turn sample, yet coverage can still say the session is fully priced when every request is free. Either include `free` requests that have usage in the sample, or do not label an all-free session as `priced`.  _(patch fix)_
@@ -47,7 +49,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 3. **Advisor accuracy back-test.** Replay each session's history: compare predicted vs. actual next-turn cost, show an error band on the card, and add regression fixtures. Gate item 7 on a reasonable error band.  _(was #6, patch feat)_
 4. **Read-only `dsh_balance_advise` agent tool.** Returns the four-way estimate for the current session so the model can decide to compact, wait or switch. Never acts on its own; documented in both READMEs.  _(was #7, minor feat)_
 5. **Search/Fetch fees.** DeepSeek Search/Fetch API is billed per successful call (USD 0.75 / CNY 5 per 1,000); since 2026-11-18 12:00 Beijing time, server-side search triggered by DeepSeek models is free and billed only as tokens (DSH 0.2.2-rc.5 routes DeepSeek models to server-side search, other models to the Search API). Count calls from session events with the effective date.  _(was #8, minor feat)_
-6. **Pricing coverage panel.** Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
+6. **Pricing coverage panel.** _(first slice shipped v0.19.0: unpriced models with reasons and an override hint; still open: catalog verification date per provider, active overrides, StepFun grandfathering note.)_ Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
 7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
 8. **Soft budget hints.** Daily/session budget in settings; when near the limit, the advisor highlights the cheapest next step (off-peak wait, compact, cheaper configured model). Advice only, never blocks.  _(was #12, minor feat)_
 9. ~~**Cache-break detector.**~~ _(shipped v0.18.0: advisor card lists the latest 3 breaks with cause and extra cost; follow-up idea: surface breaks per turn in the session drill-down and flag the dock when the latest turn broke the cache.)_ Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
@@ -70,6 +72,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.19.0 — [Feature] pricing-gap report (first slice of the pricing coverage panel); [UX] dock flags a just-broken cache; [Bugfix] cache-break ordering by instant, not ISO text; [UI] pricing-gaps list on Usage.
 
 - [x] v0.18.0 — [Feature] Cache-break detector; [UX] collapsed dock names the cheapest step; [Bugfix] StepFun `step-5` priced; [UI] cache-break list on the card; [Stability] drift fixtures cover unknown models.
 

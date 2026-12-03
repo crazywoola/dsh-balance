@@ -30,6 +30,11 @@ export function cheapestStepOf(result: AdviceApiResponse | undefined): AdviceSte
   return result?.ok === true ? result.cheapest : undefined
 }
 
+/** True when the most recent priced request broke the prompt cache, so the next turn starts cold. */
+export function latestCacheBreakOf(result: AdviceApiResponse | undefined): CacheBreak | undefined {
+  return result?.ok === true ? result.cacheBreaks.find(item => item.latest) : undefined
+}
+
 function combined(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, rate: number | null | undefined): number | null {
   if (estimate.combinedCny !== null) return estimate.combinedCny
   if (rate === null || rate === undefined) return null

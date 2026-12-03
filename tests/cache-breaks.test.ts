@@ -49,6 +49,21 @@ describe('cache-break detector', () => {
     expect(found.map(item => item.seq)).toEqual([8, 6])
   })
 
+  it('orders by instant, not by ISO text, when records carry different UTC offsets', () => {
+    // 10:00+08:00 (02:00Z) comes before 03:00Z even though "10:00..." sorts after "03:00...".
+    const first = record(1, 500, 9500, { time: '2026-12-03T10:00:00+08:00' })
+    const second = record(2, 10_000, 0, { time: '2026-12-03T03:00:00Z' })
+    const [found] = detectCacheBreaks([second, first])
+    expect(found).toMatchObject({ seq: 2, latest: true })
+  })
+
+  it('marks only a break on the most recent priced request as latest', () => {
+    const broke = [record(1, 500, 9500), record(2, 10_000, 0)]
+    expect(detectCacheBreaks(broke)[0]?.latest).toBe(true)
+    const recovered = detectCacheBreaks([...broke, record(3, 500, 10_000)])
+    expect(recovered[0]).toMatchObject({ seq: 2, latest: false })
+  })
+
   it('is included in the advice response', () => {
     const advice = buildAdvice({ sessionId: 's', records: [record(1, 500, 9500), record(2, 10_000, 0)], at: new Date('2026-12-03T05:00:00Z') })
     expect(advice.cacheBreaks).toHaveLength(1)
