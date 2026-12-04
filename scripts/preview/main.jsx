@@ -61,6 +61,7 @@ const loadAdvice = async () => {
     compact: estimate('deepseek-official', 'deepseek-v4-pro', 0.0298, undefined),
     cacheBreaks: [{ sessionId: 'preview', seq: 41, turn: 12, step: 1, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', cause: 'prefix-change', latest: true, avoidable: true, previousHitRatio: 0.94, hitRatio: 0.02, extraCostUsd: 0.0187 }],
     compactions: [{ sessionId: 'preview', seq: 33, turn: 9, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', promptBefore: 182400, promptAfter: 31200, status: 'recovering', turnsSince: 3, paybackTurns: 7, premiumUsd: 0.0412, savingsPerTurnUsd: 0.0061 }],
+    ...(params.get('budget') === 'off' ? {} : { budget: { currency: 'USD', limit: 1, spent: params.get('budget') === 'over' ? 1.12 : 0.86, remaining: params.get('budget') === 'over' ? -0.12 : 0.14, usedShare: params.get('budget') === 'over' ? 1.12 : 0.86, level: params.get('budget') === 'over' ? 'over' : 'near', spentPartial: false, stepsWithinBudget: params.get('budget') === 'over' ? [] : ['after-change', 'now'], suggested: 'after-change', suggestedCost: 0.006172 } }),
     backtest: { samples: 14, medianAbsError: 0.118, bias: -0.082, withinBand: 0.79, band: 'good' },
     cacheSavings: { costUsd: 0.041976, combinedCny: 0.302227 },
     alternatives: [estimate('StepFun', 'evaluation-model-with-an-extra-long-identifier-and-context-window-2026-preview', null, 0.0912, 'standard')],

@@ -10,6 +10,8 @@ import { detectCacheBreaks } from './cache-breaks.ts'
 import { detectCompactions } from './compactions.ts'
 import type { CompactionEvent } from './compactions.ts'
 import type { CacheBreak } from './cache-breaks.ts'
+import { evaluateBudget } from './budget.ts'
+import type { AdviceBudget, SessionBudget } from './budget.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
 
 export const ADVICE_ROUTE = '/dsh-balance/api/advice'
@@ -26,7 +28,7 @@ const ADVICE_CATALOG_MODELS: Readonly<Record<string, readonly string[]>> = {
 }
 
 export { medianTokens, medianTokenShape }
-export type { AdviceBacktest }
+export type { AdviceBacktest, AdviceBudget }
 export type { CacheBreak, CacheBreakCause } from './cache-breaks.ts'
 export type { CompactionEvent, CompactionStatus } from './compactions.ts'
 
@@ -89,6 +91,8 @@ export interface AdviceSuccess {
   compactions: CompactionEvent[]
   /** How well the median-shape estimate predicted the session's past turns; omitted with too little history. */
   backtest?: AdviceBacktest
+  /** Soft session-budget status; omitted when no `sessionBudget` is configured. Advice only. */
+  budget?: AdviceBudget
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
@@ -106,6 +110,8 @@ export interface AdviceInput {
   configuredProviders?: readonly string[]
   pricingOverrides?: readonly BillingPrice[]
   usdToCny?: number
+  /** Soft per-session budget to report against. */
+  sessionBudget?: SessionBudget
   at?: Date
   sampleLimit?: number
 }
@@ -402,6 +408,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   if (isBeyondHolidayCalendar(at)) caveats.push('holiday-calendar-stale')
 
   const backtest = backtestAdvice(input.records, overrides, sampleLimit)
+  const budget = input.sessionBudget === undefined ? undefined
+    : evaluateBudget(input.sessionBudget, input.records, [['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]], usdToCny)
   const cheapest = cheapestStep([['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]])
 
   // Catalog versions are collected from estimates actually shown, not unused tables.
@@ -431,6 +439,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     cacheBreaks: detectCacheBreaks(input.records, overrides),
     compactions: detectCompactions(input.records, overrides),
     ...(backtest === undefined ? {} : { backtest }),
+    ...(budget === undefined ? {} : { budget }),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     coverage: {
       requests: input.records.length,

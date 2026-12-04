@@ -8,6 +8,19 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-04
+
+### Added
+- [Feature] Soft session budget. Set `sessionBudget: { currency: USD | CNY, amount }` and the advisor reports spent / remaining, a `near` (80% used or the next turn would cross the limit) or `over` level, the steps that still fit, and the cheapest step. Returned as `budget` by `/dsh-balance/api/advice`; advice only, nothing is blocked or switched.
+
+### Changed
+- [UX] The advisor card shows the budget line with the steps that still fit, and the collapsed composer-dock toggle shows “near budget / over budget” so you see it without expanding (zh/zh-TW/en).
+- [UI] Budget levels use the host's warn/error/success colours; the preview supports `&budget=over` and `&budget=off`.
+
+### Fixed
+- [Bugfix] Records with an unparseable timestamp made the time comparator non-transitive (text comparison against ISO instants), so the advisor sample, cache-break, compaction and back-test ordering could scramble for the whole session. Unparseable times now sort first consistently and `seq` breaks ties (regression test added).
+- [Stability] An invalid `sessionBudget` (unknown currency, non-positive amount) fails at start-up with a clear message instead of producing nonsense hints.
+
 ## [0.22.0] - 2026-12-04
 
 ### Added

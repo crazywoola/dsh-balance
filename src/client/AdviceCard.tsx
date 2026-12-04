@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdviceApiResponse, AdviceBacktest, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
+import type { AdviceApiResponse, AdviceBacktest, AdviceBudget, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -33,6 +33,12 @@ export function cheapestStepOf(result: AdviceApiResponse | undefined): AdviceSte
 /** True when the most recent priced request broke the prompt cache, so the next turn starts cold. */
 export function latestCacheBreakOf(result: AdviceApiResponse | undefined): CacheBreak | undefined {
   return result?.ok === true ? result.cacheBreaks.find(item => item.latest && item.avoidable) : undefined
+}
+
+/** Budget level worth flagging on the collapsed dock (`near` or `over`), if a budget is configured. */
+export function budgetAlertOf(result: AdviceApiResponse | undefined): 'near' | 'over' | undefined {
+  const level = result?.ok === true ? result.budget?.level : undefined
+  return level === 'near' || level === 'over' ? level : undefined
 }
 
 function combined(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, rate: number | null | undefined): number | null {
@@ -171,6 +177,7 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
           {index > 0 ? ' · ' : ''}{label}: <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} inline />{best ? <span className="dsh-advice-best"> {t('advice.cheapest')}</span> : null}
         </span>
       ))}
+      {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
     </div>
   )
@@ -230,6 +237,29 @@ function CompactionRow({ item, t, usdToCny, locale }: { item: CompactionEvent; t
   )
 }
 
+/** Soft session-budget status plus the step that still fits; advice only. */
+function BudgetLine({ budget, t, locale, compact = false }: { budget: AdviceBudget; t: AdviceCardProps['t']; locale: string; compact?: boolean }) {
+  const money = (value: number) => displayAmount(String(value), budget.currency, locale)
+  const share = `${Math.round(budget.usedShare * 100)}%`
+  const stepName = (step: AdviceStep) => t(`advice.step.${step}` as DshBalanceLocaleKey)
+  const head = t('advice.budget', { spent: money(budget.spent), limit: money(budget.limit), share, remaining: money(Math.max(budget.remaining, 0)) })
+  const level = t(`advice.budget.level.${budget.level}` as DshBalanceLocaleKey)
+  const detail = budget.level === 'ok' ? null
+    : budget.stepsWithinBudget.length === 0 ? t('advice.budget.none')
+      : t('advice.budget.fits', { steps: budget.stepsWithinBudget.map(stepName).join(' · ') })
+  return (
+    <div className={compact ? 'dsh-advice-note dsh-advice-budget' : 'dsh-advice-budget'} data-budget-level={budget.level}>
+      <p className="dsh-advice-meta">
+        {head} · <strong>{level}</strong>{budget.spentPartial ? ` ${t('advice.budget.partial')}` : ''}
+      </p>
+      {detail === null ? null : <p className="dsh-advice-meta">{detail}</p>}
+      {budget.suggested === undefined || budget.suggestedCost === undefined ? null : (
+        <p className="dsh-advice-meta">{t('advice.budget.suggest', { step: stepName(budget.suggested), cost: money(budget.suggestedCost) })}</p>
+      )}
+    </div>
+  )
+}
+
 /** One-line accuracy summary of the advisor's method on this session's past turns. */
 function BacktestLine({ backtest, t }: { backtest: AdviceBacktest; t: AdviceCardProps['t'] }) {
   const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -267,6 +297,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         {` · ${t('advice.sample', { count: advice.sampleSize, limit: advice.sampleLimit })}`}
       </p>
       {advice.backtest === undefined ? null : <BacktestLine backtest={advice.backtest} t={t} />}
+      {advice.budget === undefined ? null : <BudgetLine budget={advice.budget} t={t} locale={locale} />}
       {advice.tokenShape === null ? null : (
         <p className="dsh-advice-meta">{t('advice.shape', {
           input: displayTokens(advice.tokenShape.inputTokens, locale),

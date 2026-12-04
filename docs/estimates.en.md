@@ -61,6 +61,10 @@ pnpm preview
 
 Then open `?page=session` for the conversation usage view and advisor card, or `?page=usage` for the statistics overview and session drill-down. Add `&lang=en`, `&lang=zh-tw`, or `&theme=dark` as needed. Empty and error guidance: `&advice=empty`, `&advice=unpriced`, or `&advice=error`.
 
+## Session budget
+
+With `sessionBudget` configured (`currency` USD or CNY, `amount` the limit), `/dsh-balance/api/advice` returns `budget`: spent, remaining, `level` (`ok` / `near` / `over`), `stepsWithinBudget` and, when the level is not `ok`, the cheapest `suggested` step. `near` means 80% used or that *continue* would cross the remaining budget; `over` means spent has reached the limit. It is a hint only and never blocks a request.
+
 ## Back-test
 
 For every priced request the card estimates its cost from the median token shape of up to 8 earlier requests on the same model, then compares that with what it actually cost (it needs 3 same-model predecessors and 3 comparable turns). It shows the median absolute error over the last 20 turns, the share within ±25%, and the direction of the bias (a median bias within ±5% reads as no clear bias). A median error of 15% or less is “reliable”, up to 35% “fair”, anything larger is flagged as rough. Relative errors make USD and CNY sessions comparable. A back-test only reflects how the method did earlier in this session; it does not guarantee the next turn.

@@ -17,6 +17,8 @@ import {
 } from './billing.ts'
 import { ADVICE_ROUTE, buildAdvice } from './advice.ts'
 import type { AdviceApiResponse, AdviceSuccess } from './advice.ts'
+import { normalizeSessionBudget } from './budget.ts'
+import type { SessionBudgetConfig } from './budget.ts'
 import { UsageReader } from './usage-reader.ts'
 import { ModelQueryError, queryProviderModels } from './models.ts'
 import { BALANCE_ROUTE, MODELS_ROUTE } from './types.ts'
@@ -58,6 +60,8 @@ export interface Config {
   lowBalance?: { currency: string; amount: number }[]
   /** User price rows that replace built-in rates for the same provider/model. */
   pricingOverrides?: PricingOverrideInput[]
+  /** Soft per-session spend budget for advisor hints; advice only, never blocks. */
+  sessionBudget?: SessionBudgetConfig
 }
 
 export const Config: z<Config> = z.object({
@@ -76,6 +80,10 @@ export const Config: z<Config> = z.object({
     currency: z.string().required(),
     amount: z.number().min(0).required(),
   })).required(false),
+  sessionBudget: z.object({
+    currency: z.string().default('USD'),
+    amount: z.number().min(0.000001).required(),
+  }).required(false),
   pricingOverrides: z.array(z.object({
     provider: z.string().required(),
     model: z.string().required(),
@@ -245,6 +253,7 @@ export function apply(ctx: Context, config: Config): void {
   // Configured prices are validated once; Host config is static for the process,
   // so cached usage records never mix two price sets.
   const pricingOverrides = normalizePricingOverrides(config.pricingOverrides)
+  const sessionBudget = normalizeSessionBudget(config.sessionBudget)
   validateBaseUrl(config.baseUrl)
   credentialRef(config.apiKeyRef)
   const providerConfigs = new Map<string, { apiKeyRef: string; baseUrl: string }>(
@@ -555,6 +564,7 @@ export function apply(ctx: Context, config: Config): void {
         configuredProviders: await listConfiguredProviders(),
         pricingOverrides,
         ...(usdToCny === undefined ? {} : { usdToCny }),
+        ...(sessionBudget === undefined ? {} : { sessionBudget }),
         at: new Date(),
       })
       sendJson(res, 200, value)
@@ -600,6 +610,8 @@ export {
   resolveBillingPrice,
   USAGE_ROUTE,
 } from './billing.ts'
+export { BUDGET_NEAR_SHARE, evaluateBudget, normalizeSessionBudget, sessionSpend } from './budget.ts'
+export type { AdviceBudget, BudgetCurrency, BudgetLevel, SessionBudget, SessionBudgetConfig } from './budget.ts'
 export { ADVICE_ROUTE, ADVICE_SAMPLE_LIMIT, buildAdvice, freshSessionUsage, medianTokenShape, medianTokens, recentPricedRequests } from './advice.ts'
 export type {
   ApiErrorCode,
