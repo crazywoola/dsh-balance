@@ -1,5 +1,6 @@
 import type { BillingPrice, UsageRequestRecord } from './billing.ts'
 import { calculateRequestCost, resolveBillingPrice } from './billing.ts'
+import { compareTime } from './time-order.ts'
 
 /** Most recent breaks returned with advice. */
 export const CACHE_BREAK_LIMIT = 3
@@ -39,14 +40,6 @@ function promptTokens(record: UsageRequestRecord): number {
 function hitRatio(record: UsageRequestRecord): number {
   const total = promptTokens(record)
   return total === 0 ? 0 : record.cacheReadTokens / total
-}
-
-/** Chronological order; ISO strings with different UTC offsets do not sort correctly as text. */
-function compareTime(left: string, right: string): number {
-  const a = Date.parse(left)
-  const b = Date.parse(right)
-  if (Number.isFinite(a) && Number.isFinite(b)) return a - b
-  return left.localeCompare(right)
 }
 
 function round(value: number, digits: number): number {

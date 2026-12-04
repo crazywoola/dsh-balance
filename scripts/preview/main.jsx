@@ -61,6 +61,7 @@ const loadAdvice = async () => {
     compact: estimate('deepseek-official', 'deepseek-v4-pro', 0.0298, undefined),
     cacheBreaks: [{ sessionId: 'preview', seq: 41, turn: 12, step: 1, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', cause: 'prefix-change', latest: true, avoidable: true, previousHitRatio: 0.94, hitRatio: 0.02, extraCostUsd: 0.0187 }],
     compactions: [{ sessionId: 'preview', seq: 33, turn: 9, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', promptBefore: 182400, promptAfter: 31200, status: 'recovering', turnsSince: 3, paybackTurns: 7, premiumUsd: 0.0412, savingsPerTurnUsd: 0.0061 }],
+    backtest: { samples: 14, medianAbsError: 0.118, bias: -0.082, withinBand: 0.79, band: 'good' },
     cacheSavings: { costUsd: 0.041976, combinedCny: 0.302227 },
     alternatives: [estimate('StepFun', 'evaluation-model-with-an-extra-long-identifier-and-context-window-2026-preview', null, 0.0912, 'standard')],
     coverage: { status: 'partial', pricedRequests: 18, unpricedRequests: 2, requests: 20, catalog: [{ provider: 'deepseek-official', pricingVersion: '2026-11-24' }, { provider: 'stepfun', pricingVersion: '2026-11-25' }] },
@@ -100,6 +101,8 @@ const loadUsage = async (options) => {
     const total = { inputTokens: 452720, outputTokens: 54176, cacheReadTokens: 6654232, cacheWriteTokens: 0 }
     const events = Array.from({ length: 124 }, (_, index) => {
       const usage = Object.fromEntries(Object.entries(total).map(([key, tokens]) => [key, Math.floor(tokens / 124) + (index < tokens % 124 ? 1 : 0)]))
+      // One turn with a cold cache so the request list shows a cache-break marker.
+      if (index === 60) { usage.inputTokens += usage.cacheReadTokens; usage.cacheReadTokens = 0 }
       const at = new Date('2026-09-29T02:22:19Z').getTime() + index * 10000
       return [{ type: 'step/start', seq: index * 2, time: at, data: { turn: Math.floor(index / 12) + 1, step: index % 12 } },
         { type: 'assistant/message', seq: index * 2 + 1, time: at + 1000, data: { turn: Math.floor(index / 12) + 1, step: index % 12,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdviceApiResponse, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
+import type { AdviceApiResponse, AdviceBacktest, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -230,6 +230,19 @@ function CompactionRow({ item, t, usdToCny, locale }: { item: CompactionEvent; t
   )
 }
 
+/** One-line accuracy summary of the advisor's method on this session's past turns. */
+function BacktestLine({ backtest, t }: { backtest: AdviceBacktest; t: AdviceCardProps['t'] }) {
+  const percent = (value: number) => `${Math.round(value * 100)}%`
+  const bias = Math.abs(backtest.bias) < 0.05 ? 'even' : backtest.bias < 0 ? 'low' : 'high'
+  return (
+    <p className="dsh-advice-meta dsh-advice-backtest" data-backtest-band={backtest.band}>
+      {t('advice.backtest', { error: percent(backtest.medianAbsError), count: backtest.samples, close: percent(backtest.withinBand) })}
+      {' · '}{t(`advice.backtestBand.${backtest.band}` as DshBalanceLocaleKey)}
+      {' · '}{t(`advice.backtestBias.${bias}` as DshBalanceLocaleKey, { bias: percent(Math.abs(backtest.bias)) })}
+    </p>
+  )
+}
+
 function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   advice: AdviceSuccess
   t: AdviceCardProps['t']
@@ -253,6 +266,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         {nextChange === undefined ? '' : ` · ${t('advice.nextChange', { time: nextChange })}`}
         {` · ${t('advice.sample', { count: advice.sampleSize, limit: advice.sampleLimit })}`}
       </p>
+      {advice.backtest === undefined ? null : <BacktestLine backtest={advice.backtest} t={t} />}
       {advice.tokenShape === null ? null : (
         <p className="dsh-advice-meta">{t('advice.shape', {
           input: displayTokens(advice.tokenShape.inputTokens, locale),

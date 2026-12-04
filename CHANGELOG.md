@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-04
+
+### Added
+- [Feature] Advisor back-test: `buildAdvice` now returns `backtest` (median error, bias, share within ±25%, reliability band), replaying the session's earlier turns with the same median-shape method. The advisor card shows it as one line; zh, zh-TW and en stay in sync.
+
+### Changed
+- [UX] The session drill-down request list marks the turns that were a cache break, a model switch or a compaction (computed over the whole session, so model filters and paging do not hide them), with an explanatory tooltip.
+- [UI] The back-test line and markers follow the host theme; a poor-reliability back-test and a cache-break marker use a warm accent.
+
+### Fixed
+- [Bugfix] The advisor's request sample was ordered by ISO text, so timestamps written with different UTC offsets could select the wrong "latest" requests and the wrong current model. It now orders by instant, sharing one comparator with cache-break and compaction detection (regression test added).
+
 ## [0.21.0] - 2026-12-04
 
 ### Added

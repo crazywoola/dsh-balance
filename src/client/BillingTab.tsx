@@ -10,6 +10,8 @@ import type {
   UsageTotals,
 } from '../billing.ts'
 import { findBalanceProvider } from '../providers.ts'
+import { turnMarkers } from '../turn-markers.ts'
+import type { TurnMarker } from '../turn-markers.ts'
 import { Punchcard } from './Punchcard.tsx'
 import { Dropdown } from './Dropdown.tsx'
 import { DetailPanel, PagedRows } from './BillingDetails.tsx'
@@ -458,6 +460,8 @@ function SessionDetails({ result, t, usdToCny = null }: { result: UsageSessionSu
   const models = [...new Map(result.requests.map(request => [modelKey(request), `${request.provider ?? '?'} / ${request.model ?? t('billing.unknownModel')}`])).entries()]
   // A changing session or disappearing model must not leave an empty, stale filter.
   const selectedModel = models.some(([key]) => key === model) ? model : ''
+  // Markers come from the whole session so a model filter or page never hides the previous turn they depend on.
+  const markers = useMemo(() => turnMarkers(result.requests), [result.requests])
   const requests = selectedModel === '' ? result.requests : result.requests.filter(request => modelKey(request) === selectedModel)
   return <DetailPanel label={t('billing.sessionDetails')} value={category} onChange={setCategory} tabs={[
     { value: 'model', label: t('billing.modelsLabel'), count: result.summary.byModel.length },
@@ -466,11 +470,11 @@ function SessionDetails({ result, t, usdToCny = null }: { result: UsageSessionSu
     options={[{ value: '', label: t('billing.allModels') }, ...models.map(([value, label]) => ({ value, label }))]} /> : undefined}>
     {category === 'model'
       ? <PagedRows key="model" items={result.summary.byModel} t={t} render={items => <ModelRows items={items} summary={result.summary} t={t} usdToCny={usdToCny} />} />
-      : <PagedRows key={`request:${selectedModel}`} items={requests} t={t} render={items => <RequestRows requests={items} t={t} />} />}
+      : <PagedRows key={`request:${selectedModel}`} items={requests} t={t} render={items => <RequestRows requests={items} markers={markers} t={t} />} />}
   </DetailPanel>
 }
 
-function RequestRows({ requests, t }: { requests: readonly UsageRequestRecord[]; t: BillingOverviewProps['t'] }) {
+export function RequestRows({ requests, markers, t }: { requests: readonly UsageRequestRecord[]; markers: ReadonlyMap<number, TurnMarker>; t: BillingOverviewProps['t'] }) {
   const locale = t('locale.tag')
   return (
     <div className="dsh-billing-request-list">
@@ -479,6 +483,7 @@ function RequestRows({ requests, t }: { requests: readonly UsageRequestRecord[];
           <div>
             <div className="dsh-billing-request-meta"><span>{new Date(request.time).toLocaleString(locale)}</span><span className="dsh-billing-provider-tag">{request.provider ?? '?'}</span></div>
             <code className="dsh-billing-name" title={`${request.provider ?? '?'} / ${request.model ?? t('billing.unknownModel')}`}>{request.model ?? t('billing.unknownModel')}</code>
+            {markers.has(request.seq) ? <span className="dsh-billing-marker" data-turn-marker={markers.get(request.seq)} title={t(`billing.marker.${markers.get(request.seq)}.hint` as DshBalanceLocaleKey)}>{t(`billing.marker.${markers.get(request.seq)}` as DshBalanceLocaleKey)}</span> : null}
             {request.unknownReason !== undefined ? <small className="dsh-balance-secondary">{t(`billing.reason.${request.unknownReason}` as DshBalanceLocaleKey)}</small> : null}
           </div>
           <div>
