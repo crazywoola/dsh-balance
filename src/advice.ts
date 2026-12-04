@@ -3,6 +3,8 @@ import { beijingDateKey, isBeyondHolidayCalendar, isPeakHour, nextPeriodChange, 
 import type { BillingPrice, BillingUsage, UsageFailure, UsageRequestRecord } from './billing.ts'
 import { calculateRequestCost, resolveBillingPrice } from './billing.ts'
 import { detectCacheBreaks } from './cache-breaks.ts'
+import { detectCompactions } from './compactions.ts'
+import type { CompactionEvent } from './compactions.ts'
 import type { CacheBreak } from './cache-breaks.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
 
@@ -20,6 +22,7 @@ const ADVICE_CATALOG_MODELS: Readonly<Record<string, readonly string[]>> = {
 }
 
 export type { CacheBreak, CacheBreakCause } from './cache-breaks.ts'
+export type { CompactionEvent, CompactionStatus } from './compactions.ts'
 
 export type AdvicePeriod = 'peak' | 'off-peak' | 'standard'
 export type AdviceCaveat =
@@ -76,6 +79,8 @@ export interface AdviceSuccess {
   alternatives: AdviceEstimate[]
   /** Newest-first turns where the cache-hit share collapsed; empty when none. */
   cacheBreaks: CacheBreak[]
+  /** Newest-first compactions seen in the session log with their payback; empty when none. */
+  compactions: CompactionEvent[]
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
@@ -434,6 +439,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(cheapest === undefined ? {} : { cheapest }),
     alternatives,
     cacheBreaks: detectCacheBreaks(input.records, overrides),
+    compactions: detectCompactions(input.records, overrides),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     coverage: {
       requests: input.records.length,

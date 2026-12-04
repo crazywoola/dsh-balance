@@ -21,7 +21,7 @@ describe('cache-break detector', () => {
 
   it('flags a collapsed hit ratio as a prefix change with an extra-cost estimate', () => {
     const [found] = detectCacheBreaks([record(1, 500, 9500), record(2, 10_000, 0)])
-    expect(found).toMatchObject({ seq: 2, cause: 'prefix-change', previousHitRatio: 0.95, hitRatio: 0, model: 'deepseek-v4-flash' })
+    expect(found).toMatchObject({ seq: 2, cause: 'prefix-change', avoidable: true, previousHitRatio: 0.95, hitRatio: 0, model: 'deepseek-v4-flash' })
     expect(found?.extraCostUsd).toBeGreaterThan(0)
     expect(found?.extraCostCny).toBeUndefined()
   })
@@ -29,8 +29,12 @@ describe('cache-break detector', () => {
   it('calls a model switch and a much shorter context by cause', () => {
     const switched = detectCacheBreaks([record(1, 500, 9500), record(2, 10_000, 0, { model: 'deepseek-v4-pro' })])
     expect(switched[0]?.cause).toBe('model-switch')
+    expect(switched[0]).toMatchObject({ avoidable: false })
+    expect(switched[0]?.extraCostUsd).toBeUndefined()
     const shrunk = detectCacheBreaks([record(1, 500, 19_500), record(2, 5000, 0)])
     expect(shrunk[0]?.cause).toBe('context-shrink')
+    expect(shrunk[0]).toMatchObject({ avoidable: false })
+    expect(shrunk[0]?.extraCostUsd).toBeUndefined()
   })
 
   it('reports StepFun extra cost in CNY', () => {

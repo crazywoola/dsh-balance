@@ -45,7 +45,7 @@ const loadAdvice = async () => {
     const unpriced = adviceState === 'unpriced'
     return {
       ok: true, estimateOnly: true, sessionId: 'preview', fetchedAt, currentPeriod: 'peak', nextChangeAt: null,
-      sampleSize: 0, sampleLimit: 8, tokenShape: null, alternatives: [], cacheBreaks: [],
+      sampleSize: 0, sampleLimit: 8, tokenShape: null, alternatives: [], cacheBreaks: [], compactions: [],
       coverage: unpriced
         ? { status: 'unpriced', pricedRequests: 0, unpricedRequests: 3, requests: 3, catalog: [] }
         : { status: 'empty', pricedRequests: 0, unpricedRequests: 0, requests: 0, catalog: [] },
@@ -59,7 +59,8 @@ const loadAdvice = async () => {
     afterChange: estimate('deepseek-official', 'deepseek-v4-pro', 0.006172, undefined, 'off-peak'),
     fresh: estimate('deepseek-official', 'deepseek-v4-pro', 0.054321, undefined),
     compact: estimate('deepseek-official', 'deepseek-v4-pro', 0.0298, undefined),
-    cacheBreaks: [{ sessionId: 'preview', seq: 41, turn: 12, step: 1, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', cause: 'prefix-change', previousHitRatio: 0.94, hitRatio: 0.02, extraCostUsd: 0.0187 }],
+    cacheBreaks: [{ sessionId: 'preview', seq: 41, turn: 12, step: 1, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', cause: 'prefix-change', latest: true, avoidable: true, previousHitRatio: 0.94, hitRatio: 0.02, extraCostUsd: 0.0187 }],
+    compactions: [{ sessionId: 'preview', seq: 33, turn: 9, time: fetchedAt, provider: 'deepseek-official', model: 'deepseek-v4-pro', promptBefore: 182400, promptAfter: 31200, status: 'recovering', turnsSince: 3, paybackTurns: 7, premiumUsd: 0.0412, savingsPerTurnUsd: 0.0061 }],
     cacheSavings: { costUsd: 0.041976, combinedCny: 0.302227 },
     alternatives: [estimate('StepFun', 'evaluation-model-with-an-extra-long-identifier-and-context-window-2026-preview', null, 0.0912, 'standard')],
     coverage: { status: 'partial', pricedRequests: 18, unpricedRequests: 2, requests: 20, catalog: [{ provider: 'deepseek-official', pricingVersion: '2026-11-24' }, { provider: 'stepfun', pricingVersion: '2026-11-25' }] },

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdviceApiResponse, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak } from '../advice.ts'
+import type { AdviceApiResponse, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -32,7 +32,7 @@ export function cheapestStepOf(result: AdviceApiResponse | undefined): AdviceSte
 
 /** True when the most recent priced request broke the prompt cache, so the next turn starts cold. */
 export function latestCacheBreakOf(result: AdviceApiResponse | undefined): CacheBreak | undefined {
-  return result?.ok === true ? result.cacheBreaks.find(item => item.latest) : undefined
+  return result?.ok === true ? result.cacheBreaks.find(item => item.latest && item.avoidable) : undefined
 }
 
 function combined(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, rate: number | null | undefined): number | null {
@@ -210,6 +210,26 @@ function CacheBreakRow({ item, t, usdToCny, locale }: { item: CacheBreak; t: Adv
   )
 }
 
+function CompactionRow({ item, t, usdToCny, locale }: { item: CompactionEvent; t: AdviceCardProps['t']; usdToCny: number | null; locale: string }) {
+  const money = (usd: number | undefined, cny: number | undefined) => (
+    <CostText inline estimate={{ costUsd: usd ?? null, combinedCny: null, ...(cny === undefined ? {} : { costCny: cny }) }} locale={locale} usdToCny={usdToCny} t={t} />
+  )
+  const premium = item.premiumUsd !== undefined || item.premiumCny !== undefined
+  return (
+    <li className="dsh-advice-break" data-compaction-status={item.status}>
+      {t('advice.compaction', {
+        time: formatClockTime(new Date(item.time), locale),
+        model: item.model,
+        before: displayTokens(item.promptBefore, locale),
+        after: displayTokens(item.promptAfter, locale),
+      })}
+      {' · '}
+      {t(`advice.compactionStatus.${item.status}` as DshBalanceLocaleKey, { turns: item.paybackTurns ?? 0, since: item.turnsSince })}
+      {premium ? <> · {t('advice.compactionPremium')} {money(item.premiumUsd, item.premiumCny)}</> : null}
+    </li>
+  )
+}
+
 function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   advice: AdviceSuccess
   t: AdviceCardProps['t']
@@ -218,6 +238,9 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   loading: boolean
   onRefresh: () => void
 }) {
+  // A context shrink already explained by a compaction row is not listed twice.
+  const compacted = new Set(advice.compactions.map(item => `${item.sessionId}:${item.seq}`))
+  const shownBreaks = advice.cacheBreaks.filter(item => !(item.cause === 'context-shrink' && compacted.has(`${item.sessionId}:${item.seq}`)))
   const nextChange = advice.nextChangeAt === null ? undefined : formatClockTime(new Date(advice.nextChangeAt), locale)
   return (
     <section className="dsh-advice-card" aria-labelledby="dsh-advice-title">
@@ -261,11 +284,19 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
           ))}
         </div>
       ) : null}
-      {advice.cacheBreaks.length > 0 ? (
+      {advice.compactions.length > 0 ? (
+        <div className="dsh-advice-breaks">
+          <p className="dsh-advice-meta"><strong>{t('advice.compactions')}</strong></p>
+          <ul className="dsh-advice-caveats">
+            {advice.compactions.map(item => <CompactionRow key={`${item.sessionId}:${item.seq}`} item={item} t={t} usdToCny={usdToCny} locale={locale} />)}
+          </ul>
+        </div>
+      ) : null}
+      {shownBreaks.length > 0 ? (
         <div className="dsh-advice-breaks">
           <p className="dsh-advice-meta"><strong>{t('advice.cacheBreaks')}</strong></p>
           <ul className="dsh-advice-caveats">
-            {advice.cacheBreaks.map(item => <CacheBreakRow key={`${item.sessionId}:${item.seq}`} item={item} t={t} usdToCny={usdToCny} locale={locale} />)}
+            {shownBreaks.map(item => <CacheBreakRow key={`${item.sessionId}:${item.seq}`} item={item} t={t} usdToCny={usdToCny} locale={locale} />)}
           </ul>
         </div>
       ) : null}
