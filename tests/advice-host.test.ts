@@ -44,6 +44,7 @@ function host(options?: {
   sessions?: { header: SessionHeader; events: SessionEvent[]; revision?: string }[]
   usdToCny?: number
   allowRemote?: boolean
+  sessionBudget?: { currency?: string; amount: number }
 }) {
   const session: { header: SessionHeader; events: SessionEvent[]; revision?: string }[] = options?.sessions ?? [makeSession()]
   const routes = new Map<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>>()
@@ -69,6 +70,7 @@ function host(options?: {
     cacheMs: 30_000,
     allowRemote: options?.allowRemote ?? false,
     ...(options?.usdToCny === undefined ? {} : { usdToCny: options.usdToCny }),
+    ...(options?.sessionBudget === undefined ? {} : { sessionBudget: options.sessionBudget }),
   })
   return { handler: routes.get(ADVICE_ROUTE)!, routes, open, close, ctx }
 }
@@ -80,6 +82,17 @@ describe('advice Host route', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('reports the configured soft session budget and rejects an invalid one at start-up', async () => {
+    const { handler } = host({ sessionBudget: { amount: 1 } })
+    const res = response()
+    await handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session`, headers: { host: '127.0.0.1' } } as IncomingMessage, res.result)
+    expect(res.value().budget).toMatchObject({ currency: 'USD', limit: 1, spent: 0.753, level: 'near', suggested: 'now' })
+    const plain = response()
+    await host().handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session`, headers: { host: '127.0.0.1' } } as IncomingMessage, plain.result)
+    expect(plain.value()).not.toHaveProperty('budget')
+    expect(() => host({ sessionBudget: { currency: 'EUR', amount: 1 } })).toThrow(/sessionBudget/)
   })
 
   it('returns a next-turn estimate without prompt text and prices configured official models', async () => {

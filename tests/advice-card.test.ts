@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AdviceCard, adviceMissingHintKey, formatCostParts } from '../src/client/AdviceCard.tsx'
+import { AdviceCard, adviceMissingHintKey, budgetAlertOf, formatCostParts } from '../src/client/AdviceCard.tsx'
 import { overrideTemplate, PricingCoverage, PricingGaps } from '../src/client/BillingTab.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
@@ -302,5 +302,29 @@ describe('session views render each panel once', () => {
       if (line.startsWith('<PricingGaps')) expect(lines[index + 1]).not.toBe(line)
     })
     expect(lines.filter(line => line.startsWith('<PricingGaps'))).toHaveLength(3)
+  })
+})
+
+describe('session budget hint', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const budget = { currency: 'USD' as const, limit: 1, spent: 0.86, remaining: 0.14, usedShare: 0.86, level: 'near' as const, spentPartial: false, stepsWithinBudget: ['after-change' as const], suggested: 'after-change' as const, suggestedCost: 0.006 }
+
+  it('shows the budget line on the card and the dock, and exposes the dock alert', async () => {
+    const advice = emptyAdvice({ budget })
+    const loadAdvice = vi.fn().mockResolvedValue(advice)
+    let card!: ReturnType<typeof create>
+    await act(async () => { card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t })) })
+    const body = JSON.stringify(card.toJSON())
+    expect(body).toContain('$0.86')
+    expect(body).toContain('86%')
+    expect(body).toContain(t('advice.budget.level.near'))
+    expect(body).toContain('Cheapest next step')
+    act(() => { card.unmount() })
+    expect(budgetAlertOf(advice)).toBe('near')
+    expect(budgetAlertOf(emptyAdvice({ budget: { ...budget, level: 'ok' } }))).toBeUndefined()
+    expect(budgetAlertOf(emptyAdvice())).toBeUndefined()
+    expect(budgetAlertOf({ ok: false, code: 'UPSTREAM_UNAVAILABLE', message: '' })).toBeUndefined()
   })
 })

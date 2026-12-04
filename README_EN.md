@@ -83,6 +83,16 @@ lowBalance:
     amount: 5
 ```
 
+An optional soft per-session budget (a hint only; it never blocks or switches anything; currency `USD` or `CNY`, default `USD`; restart Harness after changing it):
+
+```yaml
+sessionBudget:
+  currency: USD
+  amount: 2
+```
+
+The advisor card shows spent / remaining, warns “close to the budget limit” at 80% used or when the next turn may cross the limit, and lists the steps that still fit plus the cheapest one. The collapsed dock toggle also shows “near budget / over budget”. A CNY budget only folds USD spend in when `usdToCny` is set; otherwise it says that spend in the other currency is excluded.
+
 Replace built-in prices with custom rates (a complete USD or CNY triple is required; `effectiveFrom` is optional and defaults to immediate; restart Harness after changing them):
 
 ```yaml

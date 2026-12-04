@@ -177,6 +177,9 @@ export const balanceStyles = `
 .dsh-billing-token-caption b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .dsh-billing-marker { display: inline-block; margin-top: 4px; padding: 1px 6px; border-radius: 4px; font-size: 10px; line-height: 1.5; background: var(--dsw-alias-interactive-bg-hover, #00000006); color: var(--ledger-muted); }
 .dsh-billing-marker[data-turn-marker="cache-break"] { color: #b45309; background: #f59e0b1f; }
+.dsh-advice-budget[data-budget-level='near'] strong, .dsh-balance-dock-budget[data-budget-level='near'] { color: var(--dsw-alias-state-warn-primary, #d99525); }
+.dsh-advice-budget[data-budget-level='over'] strong, .dsh-balance-dock-budget[data-budget-level='over'] { color: var(--dsw-alias-state-error-primary, #cf222e); }
+.dsh-advice-budget[data-budget-level='ok'] strong { color: var(--dsw-alias-label-success, #1a7f37); }
 .dsh-advice-backtest[data-backtest-band="poor"] { color: #b45309; }
 .dsh-billing-request-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsh-billing-request-row > div:last-child { flex: 0 1 50%; }

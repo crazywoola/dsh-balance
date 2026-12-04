@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { AdviceCard, cheapestStepOf, latestCacheBreakOf } from './AdviceCard.tsx'
+import { AdviceCard, cheapestStepOf, budgetAlertOf, latestCacheBreakOf } from './AdviceCard.tsx'
 import type { AdviceLoadOptions } from './AdviceCard.tsx'
 import type { AdviceApiResponse, AdviceStep } from '../advice.ts'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -77,11 +77,13 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
   const [adviceOpen, setAdviceOpen] = useState(readAdviceDockOpen)
   const [cheapest, setCheapest] = useState<AdviceStep>()
   const [cacheBroke, setCacheBroke] = useState(false)
+  const [budgetAlert, setBudgetAlert] = useState<'near' | 'over'>()
   const onAdviceResult = useCallback((value: AdviceApiResponse | undefined) => {
     // Keep the last known step while a refresh is pending so the toggle does not flicker.
     if (value === undefined) return
     setCheapest(cheapestStepOf(value))
     setCacheBroke(latestCacheBreakOf(value) !== undefined)
+    setBudgetAlert(budgetAlertOf(value))
   }, [])
 
   useEffect(() => {
@@ -213,6 +215,7 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
             : cheapest === undefined ? t('advice.dockToggle')
               : t('advice.dockToggleCheapest', { step: t(`advice.step.${cheapest}` as DshBalanceLocaleKey) })}
           {cacheBroke && !adviceOpen ? <span className="dsh-balance-dock-break"> · {t('advice.dockCacheBroke')}</span> : null}
+          {budgetAlert !== undefined && !adviceOpen ? <span className="dsh-balance-dock-budget" data-budget-level={budgetAlert}> · {t(budgetAlert === 'over' ? 'advice.dockBudgetOver' : 'advice.dockBudgetNear')}</span> : null}
         </button>
         <AdviceCard compact hidden={!adviceOpen} onResult={onAdviceResult} sessionId={String(sessionId)} {...(provider === undefined ? {} : { provider })} {...(model === undefined ? {} : { model })} loadAdvice={loadAdvice} t={t} />
       </>}
