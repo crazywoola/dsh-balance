@@ -23,9 +23,11 @@ export interface CacheBreak {
   cause: CacheBreakCause
   /** True when this is the most recent priced request, i.e. the next turn starts from a freshly broken cache. */
   latest: boolean
+  /** True only for a prefix change: model switches and compactions reset the cache by design, so they are not actionable. */
+  avoidable: boolean
   previousHitRatio: number
   hitRatio: number
-  /** Estimated extra spend versus keeping the previous cache-hit prefix; native currency of the price. */
+  /** Estimated extra spend versus keeping the previous cache-hit prefix; native currency of the price. Only set for avoidable breaks. */
   extraCostUsd?: number
   extraCostCny?: number
 }
@@ -93,12 +95,13 @@ export function detectCacheBreaks(
       model: record.model!,
       cause,
       latest: index === ordered.length - 1,
+      avoidable: cause === 'prefix-change',
       previousHitRatio: round(before, 3),
       hitRatio: round(after, 3),
     }
     const time = Date.parse(record.time)
     const price = Number.isFinite(time) ? resolveBillingPrice(record.provider!, record.model!, time, overrides) : undefined
-    if (price !== undefined) {
+    if (price !== undefined && cause === 'prefix-change') {
       const total = promptTokens(record)
       const keepHit = Math.min(record.cacheReadTokens + Math.round((before - after) * total), total)
       const usage = {

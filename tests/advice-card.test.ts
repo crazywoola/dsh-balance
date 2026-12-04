@@ -47,7 +47,7 @@ function emptyAdvice(overrides: Partial<AdviceSuccess> = {}): AdviceSuccess {
     sampleLimit: 8,
     tokenShape: null,
     alternatives: [],
-    cacheBreaks: [],
+    cacheBreaks: [], compactions: [],
     coverage: { requests: 0, pricedRequests: 0, freeRequests: 0, unpricedRequests: 0, status: 'empty', catalog: [] },
     caveats: ['estimate-not-a-bill', 'no-priced-sample'],
     ...overrides,
@@ -179,11 +179,30 @@ describe('advice card cache breaks', () => {
   beforeEach(() => { vi.stubGlobal('window', globalThis) })
   afterEach(() => { vi.unstubAllGlobals() })
 
+  it('lists compactions with payback, merges the matching context shrink, and keeps unrelated breaks', async () => {
+    const shrink = { sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'context-shrink' as const, latest: false, avoidable: false, previousHitRatio: 0.95, hitRatio: 0 }
+    const other = { ...shrink, seq: 5, cause: 'prefix-change' as const, avoidable: true }
+    const value = emptyAdvice({
+      sampleSize: 1,
+      now: { kind: 'now', provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-03T04:00:00.000Z', period: 'off-peak', pricingVersion: 'v', costUsd: 0.1, combinedCny: null },
+      cacheBreaks: [other, shrink],
+      compactions: [{ sessionId: 's', seq: 2, turn: 2, time: shrink.time, provider: 'deepseek', model: 'deepseek-flash', promptBefore: 100000, promptAfter: 20000, status: 'recovering', turnsSince: 1, paybackTurns: 3, premiumUsd: 0.02, savingsPerTurnUsd: 0.01 }],
+    })
+    let root!: ReturnType<typeof create>
+    await act(async () => { root = create(createElement(AdviceCard, { sessionId: 's', t, loadAdvice: () => Promise.resolve(value) })) })
+    const text = JSON.stringify(root.toJSON())
+    expect(text).toContain('Compaction payback')
+    expect(text).toContain('"data-compaction-status":"recovering"')
+    expect(text).toContain('pays back in about 3 turns (1 so far)')
+    expect(text).toContain('(prefix changed)')
+    expect(text).not.toContain('possibly after a compaction')
+  })
+
   it('lists recent cache breaks with cause and extra cost, and hides the section when empty', async () => {
     const withBreak = emptyAdvice({
       sampleSize: 1,
       now: { kind: 'now', provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-03T04:00:00.000Z', period: 'off-peak', pricingVersion: 'v', costUsd: 0.1, combinedCny: null },
-      cacheBreaks: [{ sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'model-switch', latest: false, previousHitRatio: 0.95, hitRatio: 0, extraCostUsd: 0.0123 }],
+      cacheBreaks: [{ sessionId: 's', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'model-switch', latest: false, avoidable: false, previousHitRatio: 0.95, hitRatio: 0, extraCostUsd: 0.0123 }],
     })
     const render = async (value: AdviceSuccess) => {
       let root!: ReturnType<typeof create>

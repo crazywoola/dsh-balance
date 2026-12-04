@@ -1,6 +1,6 @@
 # Roadmap
 
-Last researched: 2026-12-03. This is the ranked backlog for the automated
+Last researched: 2026-12-04. This is the ranked backlog for the automated
 evolution routine. Each item is sized to ship as one release in a single run:
 implement → `pnpm check` → PR → squash-merge → tag → GitHub release.
 Take the highest unchecked item, unless an upstream break or a pricing change
@@ -34,7 +34,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 ### Bugfix
 
-0. _(new, unranked)_ Ideas to rank next: surface cache breaks per turn in the session drill-down; skip cache-break detection across a model/provider change that was intentionally chosen (currently reported as model-switch).
+0. _(ranked next)_ Surface cache breaks and compactions per turn in the session drill-down. ~~Skip/de-emphasise cache breaks across a model switch~~ _(shipped v0.21.0: only prefix changes report extra cost and raise the dock flag)_.
 
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
@@ -45,7 +45,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 ### Features
 
 1. **Four-way next-step advisor.** _(shipped v0.15.0 as `/compact` now: continue / wait / compact / fresh; v0.17.0 added the "Cheapest" badge.)_ Extend the advisor to continue / wait for off-peak / `/compact` now / fresh session. `/compact` = summarizer request cost (DSH 0.2.3 uses the model that answered last) + post-compact cache shape (system prefix still hits, rewritten history misses).  _(was #4, minor feat)_
-2. **Compaction payback and cache-cliff line.** Detect compaction events in session logs; show what the turn after a compaction actually cost vs. the pre-compaction turn, and after how many turns the compaction pays back.  _(was #5, minor feat)_
+2. ~~**Compaction payback and cache-cliff line.**~~ _(shipped v0.21.0: `detectCompactions` finds sharp same-model context shrinks, reports the cold-cache premium, per-turn savings and turns to pay back; the card shows a "Compaction payback" list and no longer duplicates the matching cache break. Leftover: the summarizer request's own cost is not in the log.)_ Detect compaction events in session logs; show what the turn after a compaction actually cost vs. the pre-compaction turn, and after how many turns the compaction pays back.  _(was #5, minor feat)_
 3. **Advisor accuracy back-test.** Replay each session's history: compare predicted vs. actual next-turn cost, show an error band on the card, and add regression fixtures. Gate item 7 on a reasonable error band.  _(was #6, patch feat)_
 4. **Read-only `dsh_balance_advise` agent tool.** Returns the four-way estimate for the current session so the model can decide to compact, wait or switch. Never acts on its own; documented in both READMEs.  _(was #7, minor feat)_
 5. **Search/Fetch fees.** DeepSeek Search/Fetch API is billed per successful call (USD 0.75 / CNY 5 per 1,000); since 2026-11-18 12:00 Beijing time, server-side search triggered by DeepSeek models is free and billed only as tokens (DSH 0.2.2-rc.5 routes DeepSeek models to server-side search, other models to the Search API). Count calls from session events with the effective date.  _(was #8, minor feat)_

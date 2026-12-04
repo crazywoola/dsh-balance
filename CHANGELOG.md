@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-04
+
+### Added
+- [Feature] Compaction payback. When a session's prompt shrinks sharply on the same model, the advisor card lists the compaction with the cold-cache premium it cost, what each later turn saves, and about how many turns it takes to pay back (or that it is still pending / has not paid back). Also returned as `compactions` by `/dsh-balance/api/advice`.
+
+### Changed
+- [UX] A context shrink that is explained by a listed compaction is no longer repeated under “Cache breaks”, and the compaction line states payback in plain turns (zh/zh-TW/en).
+- [UI] The advisor card gains a compact “Compaction payback” list above cache breaks; the preview fixture includes one.
+
+### Fixed
+- [Bugfix] Model switches and compactions reset the cache by design, yet they were reported with an “extra cost” and raised the dock's “cache just broke” flag. Only a genuine prefix change now reports extra cost and triggers the flag (`CacheBreak.avoidable`).
+
 ## [0.20.0] - 2026-12-03
 
 ### Added

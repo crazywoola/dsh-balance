@@ -548,7 +548,7 @@ function adviceSuccess(): AdviceSuccess {
     afterChange: { kind: 'after-change', provider: 'deepseek', model: 'deepseek-flash', at: '2026-09-10T06:00:00.000Z', period: 'peak', pricingVersion: 'deepseek-flash-2026-09-10', costUsd: 1.506, combinedCny: null },
     fresh: { kind: 'fresh', provider: 'deepseek', model: 'deepseek-flash', at: '2026-09-10T04:00:00.000Z', period: 'off-peak', pricingVersion: 'deepseek-flash-2026-09-10', costUsd: 0.9, combinedCny: null },
     alternatives: [{ kind: 'alternative', provider: 'deepseek', model: 'deepseek-v4-pro', at: '2026-09-10T04:00:00.000Z', period: 'off-peak', pricingVersion: 'deepseek-v4-2026-08-17', costUsd: 2.662, combinedCny: null }],
-    cacheBreaks: [],
+    cacheBreaks: [], compactions: [],
     cacheSavings: { costUsd: 0.147, combinedCny: null },
     coverage: { requests: 1, pricedRequests: 1, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [{ provider: 'deepseek', pricingVersion: 'deepseek-flash-2026-09-10' }] },
     caveats: ['estimate-not-a-bill', 'shape-may-differ'],
@@ -689,7 +689,7 @@ it('names the cheapest next step on the collapsed dock toggle', async () => {
 it('flags a just-broken cache on the collapsed dock toggle only', async () => {
   stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
-  const breakRow = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: true, previousHitRatio: 0.9, hitRatio: 0 }
+  const breakRow = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: true, avoidable: true, previousHitRatio: 0.9, hitRatio: 0 }
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
     .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change', cacheBreaks: [breakRow] })
   let root!: ReactTestRenderer
@@ -708,7 +708,7 @@ it('flags a just-broken cache on the collapsed dock toggle only', async () => {
 it('does not flag the dock for an older cache break', async () => {
   stubSessionStorage()
   const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue(balance('12'))
-  const older = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: false, previousHitRatio: 0.9, hitRatio: 0 }
+  const older = { sessionId: 'a', seq: 2, turn: 2, step: 0, time: '2026-12-03T02:01:00.000Z', provider: 'deepseek', model: 'deepseek-flash', cause: 'prefix-change' as const, latest: false, avoidable: true, previousHitRatio: 0.9, hitRatio: 0 }
   const loadAdvice = vi.fn<(options: { sessionId: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>()
     .mockResolvedValue({ ...adviceSuccess(), cheapest: 'after-change', cacheBreaks: [older] })
   let root!: ReactTestRenderer

@@ -45,7 +45,11 @@ Plans, discounts, account-specific rates, or unrecorded historical price changes
 
 ## Cache breaks
 
-The card compares each priced request with the previous one. When the previous request hit at least 50% of its prompt, this prompt has at least 2,000 tokens, and the hit share fell by at least 40 percentage points, it is recorded as a **cache break**; the latest three are shown. The cause is a heuristic: a different model or provider → model switched; a prompt under 60% of the previous size → context shrank (possibly a compaction); anything else → prefix changed. Extra cost is the difference between this request's actual usage and a counterfactual that keeps the previous hit share — still an estimate.
+The card compares each priced request with the previous one. When the previous request hit at least 50% of its prompt, this prompt has at least 2,000 tokens, and the hit share fell by at least 40 percentage points, it is recorded as a **cache break**; the latest three are shown. The cause is a heuristic: a different model or provider → model switched; a prompt under 60% of the previous size → context shrank (possibly a compaction); anything else → prefix changed. Extra cost is the difference between this request's actual usage and a counterfactual that keeps the previous hit share — still an estimate. Only a *prefix changed* break reports extra cost and raises the “cache just broke” flag on the collapsed dock row: model switches and compactions reset the cache by design, so they are not avoidable losses.
+
+## Compaction payback
+
+When the prompt on the same model shrinks below 60% of the previous one (which had at least 2,000 tokens), the card records a compaction and shows **Compaction payback**: the premium the cold-cache turn cost over the following turn, how much each later turn saves versus before the compaction, and roughly how many turns it takes to pay back. With no later turn yet it says it is waiting; if later turns are not cheaper it says there is no payback yet. The matching entry is not repeated under cache breaks. Figures come from logged token shapes — the summarizer request itself is not in the log — so they remain estimates.
 
 This version has **no** agent tool the model can call. A read-only `dsh_balance_advise` tool is still on the [roadmap](../ROADMAP.md). Until then, use the UI or the local HTTP route above.
 
