@@ -2,6 +2,10 @@ import { findBalanceProvider } from './providers.ts'
 import { beijingDateKey, isBeyondHolidayCalendar, isPeakHour, nextPeriodChange, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 import type { BillingPrice, BillingUsage, UsageFailure, UsageRequestRecord } from './billing.ts'
 import { calculateRequestCost, resolveBillingPrice } from './billing.ts'
+import { compareTime } from './time-order.ts'
+import { medianTokens, medianTokenShape } from './token-shape.ts'
+import { backtestAdvice } from './backtest.ts'
+import type { AdviceBacktest } from './backtest.ts'
 import { detectCacheBreaks } from './cache-breaks.ts'
 import { detectCompactions } from './compactions.ts'
 import type { CompactionEvent } from './compactions.ts'
@@ -21,6 +25,8 @@ const ADVICE_CATALOG_MODELS: Readonly<Record<string, readonly string[]>> = {
   tokener: [],
 }
 
+export { medianTokens, medianTokenShape }
+export type { AdviceBacktest }
 export type { CacheBreak, CacheBreakCause } from './cache-breaks.ts'
 export type { CompactionEvent, CompactionStatus } from './compactions.ts'
 
@@ -81,6 +87,8 @@ export interface AdviceSuccess {
   cacheBreaks: CacheBreak[]
   /** Newest-first compactions seen in the session log with their payback; empty when none. */
   compactions: CompactionEvent[]
+  /** How well the median-shape estimate predicted the session's past turns; omitted with too little history. */
+  backtest?: AdviceBacktest
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
@@ -165,19 +173,11 @@ function nextChangeFor(provider: string, model: string, at: Date, overrides: rea
   return nextPeriodChange(at)
 }
 
-/** Median of a non-empty list of non-negative token counts, rounded to an integer. */
-export function medianTokens(values: readonly number[]): number {
-  const sorted = [...values].sort((left, right) => left - right)
-  const mid = Math.floor((sorted.length - 1) / 2)
-  if (sorted.length % 2 === 1) return sorted[mid]!
-  return Math.round((sorted[mid]! + sorted[mid + 1]!) / 2)
-}
-
 /** Most recent priced requests, oldest first, capped at `limit`. */
 export function recentPricedRequests(records: readonly UsageRequestRecord[], limit: number): UsageRequestRecord[] {
   return records
     .filter(record => record.billingStatus === 'priced')
-    .sort((left, right) => left.time.localeCompare(right.time) || left.seq - right.seq)
+    .sort((left, right) => compareTime(left.time, right.time) || left.seq - right.seq)
     .slice(-Math.max(limit, 0))
 }
 
@@ -213,17 +213,6 @@ function addEstimates(left: AdviceEstimate, right: AdviceEstimate): AdviceEstima
   const cny = left.costCny === undefined && right.costCny === undefined ? undefined : roundMoney((left.costCny ?? 0) + (right.costCny ?? 0))
   const combined = left.combinedCny === null || right.combinedCny === null ? null : roundMoney(left.combinedCny + right.combinedCny)
   return { ...left, kind: 'compact', costUsd: usd, ...(cny === undefined ? {} : { costCny: cny }), combinedCny: combined }
-}
-
-/** Per-bucket median of the sample; fields are independent and may not match any one request. */
-export function medianTokenShape(records: readonly UsageRequestRecord[]): BillingUsage | undefined {
-  if (records.length === 0) return undefined
-  return {
-    inputTokens: medianTokens(records.map(record => record.inputTokens)),
-    outputTokens: medianTokens(records.map(record => record.outputTokens)),
-    cacheReadTokens: medianTokens(records.map(record => record.cacheReadTokens)),
-    cacheWriteTokens: medianTokens(records.map(record => record.cacheWriteTokens)),
-  }
 }
 
 /** Treat previously cached input as a cache miss, keeping output and cache-write buckets. */
@@ -412,6 +401,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   if (compact !== undefined) caveats.push('compact-assumptions')
   if (isBeyondHolidayCalendar(at)) caveats.push('holiday-calendar-stale')
 
+  const backtest = backtestAdvice(input.records, overrides, sampleLimit)
   const cheapest = cheapestStep([['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]])
 
   // Catalog versions are collected from estimates actually shown, not unused tables.
@@ -440,6 +430,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     alternatives,
     cacheBreaks: detectCacheBreaks(input.records, overrides),
     compactions: detectCompactions(input.records, overrides),
+    ...(backtest === undefined ? {} : { backtest }),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     coverage: {
       requests: input.records.length,

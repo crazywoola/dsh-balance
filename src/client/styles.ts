@@ -175,6 +175,9 @@ export const balanceStyles = `
 .dsh-billing-token-caption { display: flex; gap: 4px 14px; flex-wrap: wrap; color: var(--ledger-muted); font-size: 11px; line-height: 1.6; }
 .dsh-billing-token-caption > span { white-space: nowrap; }
 .dsh-billing-token-caption b { font-weight: 400; font-variant-numeric: tabular-nums; }
+.dsh-billing-marker { display: inline-block; margin-top: 4px; padding: 1px 6px; border-radius: 4px; font-size: 10px; line-height: 1.5; background: var(--dsw-alias-interactive-bg-hover, #00000006); color: var(--ledger-muted); }
+.dsh-billing-marker[data-turn-marker="cache-break"] { color: #b45309; background: #f59e0b1f; }
+.dsh-advice-backtest[data-backtest-band="poor"] { color: #b45309; }
 .dsh-billing-request-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dsh-billing-request-row > div:last-child { flex: 0 1 50%; }
 .dsh-billing-request-row > div:last-child .dsh-billing-token-caption { justify-content: flex-end; }

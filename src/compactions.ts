@@ -1,5 +1,6 @@
 import type { BillingPrice, UsageRequestRecord } from './billing.ts'
 import { calculateRequestCost, resolveBillingPrice } from './billing.ts'
+import { compareTime } from './time-order.ts'
 
 /** Most recent compactions returned with advice. */
 export const COMPACTION_LIMIT = 3
@@ -40,13 +41,6 @@ export interface CompactionEvent {
 
 function promptTokens(record: UsageRequestRecord): number {
   return record.inputTokens + record.cacheWriteTokens + record.cacheReadTokens
-}
-
-function compareTime(left: string, right: string): number {
-  const a = Date.parse(left)
-  const b = Date.parse(right)
-  if (Number.isFinite(a) && Number.isFinite(b)) return a - b
-  return left.localeCompare(right)
 }
 
 function roundMoney(value: number): number {
