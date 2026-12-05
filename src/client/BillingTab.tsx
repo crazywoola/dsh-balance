@@ -9,7 +9,7 @@ import type {
   UsageSummary,
   UsageTotals,
 } from '../billing.ts'
-import { findBalanceProvider } from '../providers.ts'
+import { findBalanceProvider, notableSourceProviders } from '../providers.ts'
 import { turnMarkers } from '../turn-markers.ts'
 import type { TurnMarker } from '../turn-markers.ts'
 import { Punchcard } from './Punchcard.tsx'
@@ -286,6 +286,12 @@ function CopyButton({ text, t }: { text: string; t: BillingOverviewProps['t'] })
   }}>{copied ? t('billing.gapsCopied') : t('billing.gapsCopy')}</button>
 }
 
+function providerDisplayName(provider: string, sourceProviders?: readonly string[]): string {
+  const name = findBalanceProvider(provider)?.name ?? provider
+  const aliases = notableSourceProviders(provider, sourceProviders ?? [])
+  return aliases.length === 0 ? name : `${name} (${aliases.join(', ')})`
+}
+
 /** Unpriced models with the reason, so a gap can be closed with a pricing override. */
 export function PricingGaps({ summary, t }: { summary: UsageSummary; t: BillingOverviewProps['t'] }) {
   const gaps = summary.pricingGaps ?? []
@@ -295,9 +301,13 @@ export function PricingGaps({ summary, t }: { summary: UsageSummary; t: BillingO
   return <section className="dsh-billing-gaps" aria-label={t('billing.gaps')}>
     <h4>{t('billing.gaps')}</h4>
     <ul>
-      {gaps.map(gap => <li key={`${gap.provider}:${gap.model}:${gap.reason}`}>
-        <code>{findBalanceProvider(gap.provider)?.name ?? gap.provider} / {gap.model}</code> · {t(`billing.reason.${gap.reason}` as DshBalanceLocaleKey)} · {t('billing.gapRequests', { count: formatTokens(gap.requests, locale) })}
-      </li>)}
+      {gaps.map(gap => {
+        const aliases = notableSourceProviders(gap.provider, gap.sourceProviders ?? [])
+        return <li key={`${gap.provider}:${gap.model}:${gap.reason}`}>
+          <code>{providerDisplayName(gap.provider, aliases)} / {gap.model}</code> · {t(`billing.reason.${gap.reason}` as DshBalanceLocaleKey)} · {t('billing.gapRequests', { count: formatTokens(gap.requests, locale) })}
+          {aliases.length === 0 ? null : <> · {t('billing.gapAlias', { sources: aliases.join(', ') })}</>}
+        </li>
+      })}
     </ul>
     <p>{t('billing.gapsHint')}</p>
     <details className="dsh-billing-template">
@@ -315,11 +325,15 @@ export function PricingCoverage({ summary, t }: { summary: UsageSummary; t: Bill
   return <section className="dsh-billing-coverage-panel" aria-label={t('billing.coverage')}>
     <h4>{t('billing.coverage')}</h4>
     <ul>
-      {coverage.map(item => <li key={item.provider}>
-        <b>{findBalanceProvider(item.provider)?.name ?? item.provider}</b> · {t('billing.coverageVerified', { date: item.catalogVerified })} · {t('billing.coverageModels', { priced: item.pricedModels, unpriced: item.unpricedModels })}
-        {item.overrides.length === 0 ? null : <div>{t('billing.coverageOverrides', { models: item.overrides.map(entry => entry.used ? entry.model : `${entry.model} (${t('billing.coverageUnused')})`).join(', ') })}</div>}
-        {item.grandfathering ? <div>{t('advice.caveat.stepfun-grandfathering')}</div> : null}
-      </li>)}
+      {coverage.map(item => {
+        const aliases = notableSourceProviders(item.provider, item.sourceProviders ?? [])
+        return <li key={item.provider}>
+          <b>{providerDisplayName(item.provider, aliases)}</b> · {t('billing.coverageVerified', { date: item.catalogVerified })} · {t('billing.coverageModels', { priced: item.pricedModels, unpriced: item.unpricedModels })}
+          {aliases.length === 0 ? null : <div>{t('billing.coverageAliases', { sources: aliases.join(', ') })}</div>}
+          {item.overrides.length === 0 ? null : <div>{t('billing.coverageOverrides', { models: item.overrides.map(entry => entry.used ? entry.model : `${entry.model} (${t('billing.coverageUnused')})`).join(', ') })}</div>}
+          {item.grandfathering ? <div>{t('advice.caveat.stepfun-grandfathering')}</div> : null}
+        </li>
+      })}
     </ul>
   </section>
 }

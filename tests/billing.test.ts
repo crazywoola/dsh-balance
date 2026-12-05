@@ -36,6 +36,12 @@ function assistant(seq: number, usage: unknown, turn = 1, step = 0, at = '2026-0
 const inheritedEventCount = 0
 const utcOptions = { timeZone: 'UTC' }
 
+function eventsFor(provider: string, model: string, usage: unknown, at = '2026-11-03T01:00:00Z'): SessionEvent[] {
+  return [
+    requestHeader(0, at, provider, model), stepStart(1, 1, 0, at), assistant(2, usage, 1, 0, at),
+  ]
+}
+
 describe('billing price calculation', () => {
   it('splits uncached input, cache writes, cache hits, and output', () => {
     const price = resolveBillingPrice('deepseek', 'deepseek-v4-flash', time('2026-08-17T00:00:00Z'))
@@ -399,13 +405,10 @@ describe('native StepFun CNY billing', () => {
 
 describe('Tokener usage', () => {
   const at = '2026-11-03T01:00:00Z' // Beijing peak hours must not change gateway rates.
-  const eventsFor = (provider: string, model: string, usage: unknown) => [
-    requestHeader(0, at, provider, model), stepStart(1, 1, 0, at), assistant(2, usage, 1, 0, at),
-  ]
 
   it('uses Tokener catalog prices, not the model vendor prices or a DeepSeek 2x multiplier', () => {
     const price = resolveBillingPrice('TOKENER.AI', 'deepseek-v4-pro', time(at))!
-    expect(price).toMatchObject({ provider: 'tokener', pricingVersion: 'tokener-reference-2026-11-28' })
+    expect(price).toMatchObject({ provider: 'tokener', pricingVersion: 'tokener-reference-2026-12-05' })
     const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWriteTokens: 0 }
     // 09:00 Beijing weekday peak: official peak rates $1.32 / $0.044 / $3.96.
     expect(calculateRequestCost(usage, price, time(at))).toBe(5.324)
@@ -427,7 +430,7 @@ describe('Tokener usage', () => {
 
   it('matches claude-haiku-5-5 context tiers on total input including cached tokens', () => {
     const after = resolveBillingPrice('tokener', 'claude-haiku-5-5', time('2026-11-28T00:00:00+08:00'))!
-    expect(after).toMatchObject({ pricingVersion: 'tokener-reference-2026-11-28', cacheMissUsdPerMillion: 0.1 })
+    expect(after).toMatchObject({ pricingVersion: 'tokener-reference-2026-12-05', cacheMissUsdPerMillion: 0.1 })
     const below = { inputTokens: 50_000, cacheReadTokens: 50_000, cacheWriteTokens: 0, outputTokens: 1_000_000 }
     // 100_000 total input stays on the base tier $0.10 / $0.01 / $0.50; 100_001 crosses the official threshold.
     expect(calculateRequestCost(below, after, time('2026-11-28T00:00:00Z'))).toBe(0.5055)
@@ -480,7 +483,7 @@ describe('Tokener usage', () => {
     expect(writes[0]).toMatchObject({ cacheWriteTokens: 100, costUsd: null, billingStatus: 'unpriced', unknownReason: 'unknown-cache-write-price' })
     expect(extractSessionUsage('missing', 0, eventsFor('tokener', 'gpt-5.4', undefined), utcOptions)[0]?.unknownReason).toBe('missing-usage')
     const embedding = extractSessionUsage('embed', 0, eventsFor('tokener', 'embed-v4', { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0 }), utcOptions)
-    expect(embedding[0]).toMatchObject({ billingStatus: 'priced', costUsd: 0.12, pricingVersion: 'tokener-reference-2026-11-28' })
+    expect(embedding[0]).toMatchObject({ billingStatus: 'priced', costUsd: 0.12, pricingVersion: 'tokener-reference-2026-12-05' })
     const embedHits = extractSessionUsage('embed-hits', 0, eventsFor('tokener', 'embed-v4', { inputTokens: 10, outputTokens: 0, cacheReadTokens: 5 }), utcOptions)
     expect(embedHits[0]).toMatchObject({ billingStatus: 'unpriced', unknownReason: 'unknown-cache-read-price', costUsd: null })
   })
@@ -620,9 +623,9 @@ describe('pricing coverage', () => {
       rec(3, 'stepfun', 'step-5-preview', {}),
     ] }], { timeZone: 'UTC', pricingOverrides: overrides })
     expect(summary.pricingCoverage).toEqual([
-      { provider: 'deepseek', catalogVerified: '2026-12-02', pricedModels: 1, unpricedModels: 1,
+      { provider: 'deepseek', catalogVerified: '2026-12-05', pricedModels: 1, unpricedModels: 1,
         overrides: [{ model: 'deepseek-unused', used: false }, { model: 'deepseek-x', used: true }], grandfathering: false },
-      { provider: 'stepfun', catalogVerified: '2026-12-02', pricedModels: 1, unpricedModels: 0, overrides: [], grandfathering: true },
+      { provider: 'stepfun', catalogVerified: '2026-12-05', pricedModels: 1, unpricedModels: 0, overrides: [], grandfathering: true },
     ])
   })
 
@@ -630,8 +633,70 @@ describe('pricing coverage', () => {
     const overrides = normalizePricingOverrides([{ provider: 'tokener', model: 'm', cacheHitUsdPerMillion: 1, cacheMissUsdPerMillion: 1, outputUsdPerMillion: 1 }])
     const { summary } = aggregateBillingRecords([], { timeZone: 'UTC', pricingOverrides: overrides })
     expect(summary.pricingCoverage).toEqual([
-      { provider: 'tokener', catalogVerified: '2026-12-02', pricedModels: 0, unpricedModels: 0, overrides: [{ model: 'm', used: false }], grandfathering: false },
+      { provider: 'tokener', catalogVerified: '2026-12-05', pricedModels: 0, unpricedModels: 0, overrides: [{ model: 'm', used: false }], grandfathering: false },
     ])
     expect(aggregateBillingRecords([], { timeZone: 'UTC' }).summary.pricingCoverage).toEqual([])
+  })
+})
+
+describe('provider aliases and 2026-12-05 catalog additions', () => {
+  it('prices custom and typo provider ids on the canonical catalog', () => {
+    const at = time('2026-12-05T00:00:00Z')
+    expect(resolveBillingPrice('deepseek-account', 'deepseek-flash', at)).toMatchObject({
+      provider: 'deepseek', model: 'deepseek-flash', cacheMissUsdPerMillion: 0.15,
+    })
+    expect(resolveBillingPrice('deepseek-account', 'deepseek-v4-pro', at)).toMatchObject({
+      provider: 'deepseek', model: 'deepseek-v4-pro', cacheMissUsdPerMillion: 0.66,
+    })
+    expect(resolveBillingPrice('tokener-claude', 'claude-fable-5-2', at)).toMatchObject({
+      provider: 'tokener', cacheMissUsdPerMillion: 8, cacheHitUsdPerMillion: 0.2, outputUsdPerMillion: 40,
+    })
+    expect(resolveBillingPrice('tokner', 'kimi-k3', at)).toMatchObject({
+      provider: 'tokener', cacheMissUsdPerMillion: 3, outputUsdPerMillion: 15,
+    })
+    expect(resolveBillingPrice('TOKNER', 'gpt-5.6-luna', at)).toMatchObject({
+      provider: 'tokener', cacheMissUsdPerMillion: 0.2, outputUsdPerMillion: 1.2,
+    })
+    expect(resolveBillingPrice('deepseek_account', 'deepseek-v4-pro', at)?.provider).toBe('deepseek')
+  })
+
+  it('prices newly listed Tokener models and keeps unpublished cache writes unpriced', () => {
+    const at = time('2026-12-05T00:00:00Z')
+    expect(resolveBillingPrice('tokener', 'minimax-m4', at)).toMatchObject({
+      pricingVersion: 'tokener-reference-2026-12-05',
+      cacheMissUsdPerMillion: 0.8, cacheHitUsdPerMillion: 0.05, outputUsdPerMillion: 3.1,
+    })
+    const m4 = extractSessionUsage('m4', 0, eventsFor('tokener', 'minimax-m4', { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000 }), utcOptions)
+    expect(m4[0]).toMatchObject({ billingStatus: 'priced', costUsd: 3.95 })
+    expect(extractSessionUsage('free', 0, eventsFor('tokener', 'stealth-amber', { inputTokens: 10, outputTokens: 2 }), utcOptions)[0]).toMatchObject({
+      billingStatus: 'free', costUsd: 0,
+    })
+    expect(extractSessionUsage('sol', 0, eventsFor('tokener', 'gpt-5.6-sol', { inputTokens: 10, outputTokens: 2, cacheWriteTokens: 5 }), utcOptions)[0]?.unknownReason).toBe('unknown-cache-write-price')
+    expect(resolveBillingPrice('tokener', 'glm-5.2', at)).toBeUndefined()
+    expect(resolveBillingPrice('stepfun', 'water18-0910', at)).toBeUndefined()
+    expect(resolveBillingPrice('stepfun', 'water18', at)).toBeUndefined()
+  })
+
+  it('canonicalizes aliased providers, keeps the original id, and merges coverage', () => {
+    const events = eventsFor('tokner', 'kimi-k3', { inputTokens: 100, outputTokens: 20 })
+    const records = extractSessionUsage('alias', 0, events, utcOptions)
+    expect(records[0]).toMatchObject({
+      provider: 'tokener', providerInput: 'tokner', billingStatus: 'priced', model: 'kimi-k3',
+    })
+    const { summary } = aggregateBilling([
+      { sessionId: 'a', title: 'A', inheritedEventCount: 0, events },
+      { sessionId: 'b', title: 'B', inheritedEventCount: 0, events: eventsFor('tokener-claude', 'claude-fable-5-2', { inputTokens: 10, outputTokens: 2 }) },
+      { sessionId: 'c', title: 'C', inheritedEventCount: 0, events: eventsFor('deepseek-account', 'deepseek-v4-pro', { inputTokens: 10, outputTokens: 2 }) },
+    ], { timeZone: 'UTC' })
+    expect(summary.byProvider.map(item => item.provider).sort()).toEqual(['deepseek', 'tokener'])
+    expect(summary.byProvider.find(item => item.provider === 'tokener')?.sourceProviders).toEqual(['tokener-claude', 'tokner'])
+    expect(summary.byProvider.find(item => item.provider === 'deepseek')?.sourceProviders).toEqual(['deepseek-account'])
+    expect(summary.pricingCoverage?.find(item => item.provider === 'tokener')).toMatchObject({
+      catalogVerified: '2026-12-05', sourceProviders: ['tokener-claude', 'tokner'],
+    })
+    expect(summary.pricingCoverage?.find(item => item.provider === 'deepseek')).toMatchObject({
+      catalogVerified: '2026-12-05', sourceProviders: ['deepseek-account'],
+    })
+    expect(summary.pricingCoverage?.some(item => item.provider === 'tokner' || item.provider === 'deepseek-account')).toBe(false)
   })
 })

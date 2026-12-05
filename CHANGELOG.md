@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-05
+
+### Added
+- [Feature] Robust provider aliases for billing: custom and typo provider ids such as `deepseek-account`, `tokener-claude`, and `tokner` (plus case and punctuation variants, and a single-character typo of a canonical id) resolve to the DeepSeek or Tokener catalog instead of being treated as unknown providers. Tests cover these ids. They are not registered as separate providers.
+- [Feature] Tokener public catalog refreshed on 2026-12-05 (revision `sha256:ea293fd10e7c09510387daadae920f07fdeefb995c60f1e77639646f6405f61a`). Newly listed official rates: `minimax-m4` at $0.80 / $0.05 / $3.10 per million tokens (input / cache read / output), plus `glm-5.3-flash`, `glm-5.3-fireflash` (currently $0), and `stealth-amber` (currently $0). Models that left the public catalog keep their last verified rates for historical sessions (`grok-4.3` keeps the 2026-11-28 reprice). Cache-write pricing is still unpublished. DeepSeek and StepFun official list prices were re-checked the same day and are unchanged; `water18` / `water18-0910` are still not on the official StepFun table, so they stay unpriced.
+
+### Changed
+- [UX] Pricing gaps and the coverage panel show the canonical provider name together with the original session-log id when a request was recognized through an alias (zh / zh-TW / en). The unpublished cache-write, unpublished cache-read, and missing-usage reasons now say why the request could not be priced, without suggesting a guessed rate.
+
+### Fixed
+- [Bugfix] Custom or typo provider ids (`tokner`, `tokener-claude`, `deepseek-account`, and similar) were listed as separate unknown catalogs with `catalogVerified: unknown`, so already-priced models on those ids (including official DeepSeek `deepseek-v4-pro` and Tokener Claude models) appeared as “unknown provider”. Usage, gaps and coverage now merge into the canonical provider and keep the original ids for display.
+
 ## [0.23.0] - 2026-12-04
 
 ### Added

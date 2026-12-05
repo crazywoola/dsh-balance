@@ -1,17 +1,18 @@
 import { beijingDateKey, isChineseStatutoryPeakHour } from './pricing.ts'
 
 /** USD per million tokens from the public Tokener catalog.
- * Current snapshot checked 2026-11-28 against
+ * Current snapshot checked 2026-12-05 against
  * https://console.tokener.ai/api/public/v1/models
- * (schemaVersion 1, catalogRevision sha256:d6e160bc81b620b91cb7b6c263fb2487d0e0060f84e651b3b06d6ca9b77bcf31),
+ * (schemaVersion 1, catalogRevision sha256:ea293fd10e7c09510387daadae920f07fdeefb995c60f1e77639646f6405f61a),
  * https://www.tokener.ai/docs/guides/models, and model pages such as
- * https://www.tokener.ai/models/deepseek-flash and
- * https://www.tokener.ai/models/claude-haiku-5-5.
+ * https://www.tokener.ai/models/deepseek-flash,
+ * https://www.tokener.ai/models/claude-haiku-5-5, and
+ * https://www.tokener.ai/models/minimax-m4.
  * Model IDs are exact and case-sensitive. These are reference estimates, not account bills.
- * Cache-write pricing is not published; requests with cache writes stay unpriced.
+ * Cache-write pricing is still not published; requests with cache writes stay unpriced.
  * Embedding models are priced on input only; a cache-read rate is not published for them.
  */
-export const TOKENER_PRICING_VERSION = 'tokener-reference-2026-11-28'
+export const TOKENER_PRICING_VERSION = 'tokener-reference-2026-12-05'
 export const TOKENER_LEGACY_PRICING_VERSION = 'tokener-reference-2026-11-03'
 /** Re-verification instant for rate changes noticed on 2026-11-28. Not a vendor-published effective date. */
 export const TOKENER_CURRENT_EFFECTIVE_FROM = Date.parse('2026-11-28T00:00:00+08:00')
@@ -150,7 +151,7 @@ export const TOKENER_LEGACY_PRICES: Readonly<Record<string, readonly [input: num
   'qwen-plus-latest': [1.2, 0.24, 12.0],
 }
 
-/** Public catalog models as of 2026-11-28 (38 entries). */
+/** Public catalog models as of 2026-12-05 (38 entries). */
 export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>> = {
   'claude-fable-5': {
     rates: rates(10.0, 1.0, 50.0),
@@ -187,12 +188,6 @@ export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>>
   },
   'claude-opus-5-5': {
     rates: rates(4.0, 0.2, 20.0),
-  },
-  'claude-sonnet-4-5-20250929': {
-    rates: rates(3.0, 0.3, 15.0),
-  },
-  'claude-sonnet-4-6': {
-    rates: rates(3.0, 0.3, 15.0),
   },
   'claude-sonnet-5': {
     rates: rates(2.0, 0.2, 10.0),
@@ -235,17 +230,17 @@ export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>>
   'glm-5': {
     rates: rates(1.0, 0.2, 3.2),
   },
-  'grok-4.3': {
-    rates: rates(1.25, 0.2, 2.5),
+  'glm-5.3-fireflash': {
+    rates: rates(0, 0, 0),
+  },
+  'glm-5.3-flash': {
+    rates: rates(0.15, 0.03, 0.5),
   },
   'grok-4.6': {
     rates: rates(2.0, 0.5, 6.0),
   },
   'grok-4.7': {
     rates: rates(2.0, 0.5, 6.0),
-  },
-  'kimi-k3': {
-    rates: rates(3.0, 0.3, 15.0),
   },
   'kimi-k3.1': {
     rates: rates(4.0, 0.2, 20.0),
@@ -256,6 +251,9 @@ export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>>
   // deprecated in the public catalog, still listed
   'MiniMax-M2.5': {
     rates: rates(0.3, 0.03, 1.2),
+  },
+  'minimax-m4': {
+    rates: rates(0.8, 0.05, 3.1),
   },
   'qwen3-235b-a22b-2507': {
     rates: rates(0.22, 0.22, 0.88),
@@ -278,12 +276,26 @@ export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>>
   'qwen3-vl-235b-a22b': {
     rates: rates(0.53, 0.53, 2.66),
   },
+  'stealth-amber': {
+    rates: rates(0, 0, 0),
+  },
+}
+
+/** Last public-catalog rates for models that left after the 2026-11-28 snapshot.
+ * IDs that left without a later rate change stay on TOKENER_LEGACY_PRICES only.
+ */
+export const TOKENER_ARCHIVED_PRICING_VERSION = 'tokener-reference-2026-11-28'
+export const TOKENER_ARCHIVED_EFFECTIVE_FROM = Date.parse('2026-11-28T00:00:00+08:00')
+export const TOKENER_ARCHIVED_PRICES: Readonly<Record<string, TokenerModelQuote>> = {
+  'grok-4.3': {
+    rates: rates(1.25, 0.2, 2.5),
+  },
 }
 
 /** Models whose public-catalog rates changed between the 2026-11-03 snapshot and the 2026-11-28 check. */
+
 export const TOKENER_REPRICED_MODELS: ReadonlySet<string> = new Set([
   'claude-haiku-5-5',
-  'grok-4.3',
   'grok-4.6',
 ])
 

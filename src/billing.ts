@@ -2,6 +2,9 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { findBalanceProvider } from './providers.ts'
 import { FLASH_CURRENT_EFFECTIVE_FROM, isPeakHour, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 import {
+  TOKENER_ARCHIVED_EFFECTIVE_FROM,
+  TOKENER_ARCHIVED_PRICES,
+  TOKENER_ARCHIVED_PRICING_VERSION,
   TOKENER_CURRENT_EFFECTIVE_FROM,
   TOKENER_CURRENT_PRICES,
   TOKENER_LEGACY_PRICES,
@@ -181,6 +184,10 @@ function tokenerBillingPrices(): BillingPrice[] {
       outputUsdPerMillion: output,
     })
   }
+  for (const [model, quote] of Object.entries(TOKENER_ARCHIVED_PRICES)) {
+    if (model in TOKENER_CURRENT_PRICES) continue
+    rows.push(tokenerUsdPrice(model, quote, new Date(TOKENER_ARCHIVED_EFFECTIVE_FROM).toISOString(), TOKENER_ARCHIVED_PRICING_VERSION))
+  }
   for (const [model, quote] of Object.entries(TOKENER_CURRENT_PRICES)) {
     const effectiveFrom = TOKENER_REPRICED_MODELS.has(model) ? currentFrom : epoch
     rows.push(tokenerUsdPrice(model, quote, effectiveFrom, TOKENER_PRICING_VERSION))
@@ -274,6 +281,8 @@ export interface UsageRequestRecord {
   step: number
   time: string
   provider: string | null
+  /** Original session-log provider id when it differs from the canonical `provider`. */
+  providerInput?: string
   model: string | null
   usage?: BillingUsage
   inputTokens: number
@@ -308,6 +317,8 @@ export interface UsageTotals {
 
 export interface UsageProviderAggregate extends UsageTotals {
   provider: string
+  /** Session-log provider ids recognized as this catalog, when they differ from `provider`. */
+  sourceProviders?: string[]
 }
 
 export interface UsageModelAggregate extends UsageTotals {
@@ -338,6 +349,8 @@ export interface UsagePricingGap {
   requests: number
   inputTokens: number
   outputTokens: number
+  /** Session-log provider ids recognized as this catalog, when they differ from `provider`. */
+  sourceProviders?: string[]
 }
 
 /** Per-provider pricing provenance shown in the "Pricing coverage" panel. */
@@ -353,6 +366,8 @@ export interface UsagePricingCoverage {
   overrides: { model: string; used: boolean }[]
   /** StepFun standard step-5-preview rates may differ for grandfathered accounts. */
   grandfathering: boolean
+  /** Session-log provider ids recognized as this catalog, when they differ from `provider`. */
+  sourceProviders?: string[]
 }
 
 export interface UsageSummary {
@@ -645,6 +660,7 @@ export function extractSessionUsage(
     // The completed message records the actual call, even if selection changed in flight.
     const metadata = messageMetadata(event) ?? request?.metadata ?? latestRequest
     const provider = metadata === undefined ? null : (findBalanceProvider(metadata.provider)?.id ?? metadata.provider)
+    const providerInput = metadata !== undefined && provider !== null && metadata.provider !== provider ? metadata.provider : undefined
     const model = metadata?.model ?? null
     const time = request?.time ?? event.time
 
@@ -688,6 +704,7 @@ export function extractSessionUsage(
       step: event.data.step,
       time: new Date(time).toISOString(),
       provider,
+      ...(providerInput === undefined ? {} : { providerInput }),
       model,
       ...(usage === undefined ? {} : { usage }),
       inputTokens,
@@ -716,6 +733,13 @@ export function extractSessionUsage(
   )
 }
 
+function rememberSourceProvider<T extends { sourceProviders?: string[] }>(target: T, source: string | undefined): void {
+  if (source === undefined || source === target.sourceProviders?.find(item => item === source)) return
+  const sources = new Set(target.sourceProviders ?? [])
+  sources.add(source)
+  target.sourceProviders = [...sources].sort((a, b) => a.localeCompare(b))
+}
+
 function aggregateRecords(
   records: readonly UsageRequestRecord[],
   sessionTitles: ReadonlyMap<string, string>,
@@ -723,7 +747,7 @@ function aggregateRecords(
   usdToCny: number | null,
 ): { summary: UsageSummary; sessionRecords: SessionRecords[] } {
   const totals = emptyTotals()
-  const providers = new Map<string, MutableTotals & { provider: string }>()
+  const providers = new Map<string, MutableTotals & { provider: string; sourceProviders?: string[] }>()
   const models = new Map<string, MutableTotals & { provider: string; model: string }>()
   const hours = new Map<string, MutableTotals & { weekday: number; hour: number }>()
   const clock = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: '2-digit', hourCycle: 'h23' })
@@ -742,11 +766,13 @@ function aggregateRecords(
       gap.requests += 1
       gap.inputTokens += record.inputTokens + record.cacheReadTokens + record.cacheWriteTokens
       gap.outputTokens += record.outputTokens
+      rememberSourceProvider(gap, record.providerInput)
       gaps.set(gapKey, gap)
     }
     const provider = record.provider ?? 'unknown'
     const providerTotal = providers.get(provider) ?? { ...emptyTotals(), provider }
     addTotals(providerTotal, record)
+    rememberSourceProvider(providerTotal, record.providerInput)
     providers.set(provider, providerTotal)
     const model = record.model ?? 'unknown'
     const modelKey = JSON.stringify([provider, model])
@@ -783,7 +809,10 @@ function aggregateRecords(
     usdToCny,
     cnyTotalMode: usdToCny !== null ? 'converted' : totals.cnyPricedRequests > 0 ? 'native-only' : 'unavailable',
     totals: toTotals(totals, usdToCny),
-    byProvider: [...providers.values()].map(toAggregate),
+    byProvider: [...providers.values()].map(value => ({
+      ...toAggregate(value),
+      ...(value.sourceProviders === undefined ? {} : { sourceProviders: value.sourceProviders }),
+    })),
     byModel: [...models.values()].map(value => ({ ...toAggregate(value), provider: value.provider, model: value.model })),
     byWeekdayHour: [...hours.values()].map(toAggregate).sort((a, b) => a.weekday - b.weekday || a.hour - b.hour),
     byDay: [...days.values()].map(value => ({ ...toAggregate(value), date: value.date })),
@@ -834,9 +863,9 @@ export function aggregateBilling(
 
 /** Dates each built-in catalog was last compared with the official pricing source (`pnpm check-prices`). */
 export const CATALOG_VERIFIED_ON: Readonly<Record<string, string>> = {
-  deepseek: '2026-12-02',
-  stepfun: '2026-12-02',
-  tokener: '2026-12-02',
+  deepseek: '2026-12-05',
+  stepfun: '2026-12-05',
+  tokener: '2026-12-05',
 }
 
 /** Per-provider catalog provenance for the providers in the usage and the configured overrides. */
@@ -847,6 +876,10 @@ export function buildPricingCoverage(summary: UsageSummary, overrides: readonly 
     const models = summary.byModel.filter(item => item.provider === provider)
     const unpriced = new Set(gaps.filter(gap => gap.provider === provider).map(gap => gap.model))
     const overridden = [...new Set(overrides.filter(item => item.provider === provider).map(item => item.model))].sort()
+    const sources = new Set<string>([
+      ...(summary.byProvider.find(item => item.provider === provider)?.sourceProviders ?? []),
+      ...gaps.filter(gap => gap.provider === provider).flatMap(gap => gap.sourceProviders ?? []),
+    ])
     return {
       provider,
       catalogVerified: CATALOG_VERIFIED_ON[provider] ?? 'unknown',
@@ -854,6 +887,7 @@ export function buildPricingCoverage(summary: UsageSummary, overrides: readonly 
       unpricedModels: unpriced.size,
       overrides: overridden.map(model => ({ model, used: models.some(item => item.model === model) })),
       grandfathering: provider === 'stepfun' && models.some(item => item.model.startsWith('step-5') && item.pricedRequests > 0),
+      ...(sources.size === 0 ? {} : { sourceProviders: [...sources].sort((a, b) => a.localeCompare(b)) }),
     }
   })
 }

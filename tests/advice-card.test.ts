@@ -243,6 +243,15 @@ describe('pricing gaps list', () => {
     expect(render(summary([]))).toBe('null')
     expect(render(summary(undefined))).toBe('null')
   })
+
+  it('shows the canonical provider name and the original aliased id', () => {
+    const text = render({
+      pricingGaps: [{ provider: 'tokener', model: 'kimi-k3', reason: 'unknown-model', requests: 66, inputTokens: 1, outputTokens: 1, sourceProviders: ['tokner'] }],
+    } as never)
+    expect(text).toContain('Tokener (tokner)')
+    expect(text).toContain('kimi-k3')
+    expect(text).toContain('recognized from tokner')
+  })
 })
 
 describe('pricing gap override template', () => {
