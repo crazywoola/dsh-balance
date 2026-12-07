@@ -8,7 +8,7 @@ import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selec
 import { findBalanceProvider } from '../providers.ts'
 import type { BalanceProviderId } from '../providers.ts'
 import type { BalanceApiResponse } from '../types.ts'
-import { displayAmount, formatClockTime } from './format.ts'
+import { displayAmount, formatClockTime, formatRunwayPhrase } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import { isPeakHour, nextPeriodChange, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 
@@ -163,7 +163,12 @@ function ProviderBalanceDock({ provider, providerName, model, loadBalance, loadA
     if (!result.ok) return t('dock.unavailable')
     if (result.balanceInfos.length === 0) return t('dock.empty')
     return result.balanceInfos
-      .map(info => `${info.currency} ${displayAmount(info.totalBalance, info.currency, t('locale.tag'))}`)
+      .map(info => {
+        const amount = `${info.currency} ${displayAmount(info.totalBalance, info.currency, t('locale.tag'))}`
+        const runway = result.runway?.find(item => item.currency.toUpperCase() === info.currency.toUpperCase())
+        if (runway?.status !== 'ok' || runway.daysLeft === undefined) return amount
+        return `${amount} · ${t('dock.runway', { label: formatRunwayPhrase(runway.daysLeft, t) })}`
+      })
       .join(' · ')
   }, [result, t, provider, providerName])
 

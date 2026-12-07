@@ -1,6 +1,6 @@
 # Roadmap
 
-Last researched: 2026-12-07. This is the ranked backlog for the automated
+Last researched: 2026-12-07 (evening). This is the ranked backlog for the automated
 evolution routine. Each item is sized to ship as one release in a single run:
 implement → `pnpm check` → PR → squash-merge → tag → GitHub release.
 Take the highest unchecked item, unless an upstream break or a pricing change
@@ -34,7 +34,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 ### Bugfix
 
-0. ~~Usage page ignored the session's current model~~ _(shipped v0.25.0: Usage drill-down and conversation Usage tab now pass the composer directory selection into AdviceCard, matching the dock)_. ~~Unparseable timestamps broke the shared time comparator~~ _(shipped v0.23.0)_. ~~Surface cache breaks and compactions per turn in the session drill-down~~ _(shipped v0.22.0 as request-row markers)_. Next idea: the same `localeCompare`-on-time sort in other order-sensitive paths. ~~Skip/de-emphasise cache breaks across a model switch~~ _(shipped v0.21.0: only prefix changes report extra cost and raise the dock flag)_.
+0. ~~Usage page ignored the session's current model~~ _(shipped v0.25.0: Usage drill-down and conversation Usage tab now pass the composer directory selection into AdviceCard, matching the dock)_. ~~Unparseable timestamps broke the shared time comparator~~ _(shipped v0.23.0)_. ~~Surface cache breaks and compactions per turn in the session drill-down~~ _(shipped v0.22.0 as request-row markers)_. ~~The balance sparkline spaced observations evenly~~ _(shipped v0.27.0: X follows wall-clock time; currency match is case-insensitive)_. Next idea: the same `localeCompare`-on-time sort in other order-sensitive paths (`selectEffectivePrice`). ~~Skip/de-emphasise cache breaks across a model switch~~ _(shipped v0.21.0: only prefix changes report extra cost and raise the dock flag)_.
 
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
@@ -50,12 +50,14 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 4. ~~**Read-only `dsh_balance_advise` agent tool.**~~ _(shipped v0.25.0: current-session four-way estimates, no mutation, no prompt text; optional `tools` peer and graceful degrade when the service is missing. Leftover: optional compare-model argument, late registration if `tools` appears after the plugin starts.)_  _(was #7, minor feat)_
 5. ~~**Search/Fetch fees.**~~ _(shipped v0.26.0: per-call USD fees in usage, budget and next-turn advice; UI line + request markers; official CNY 5/1000 documented only. Leftover: optional compare-model tool fees, and a recorded provider when older logs have none.)_ DeepSeek Search/Fetch API is billed per successful call (USD 0.75 / CNY 5 per 1,000); since 2026-11-18 12:00 Beijing time, server-side search triggered by DeepSeek models is free and billed only as tokens (DSH 0.2.2-rc.5 routes DeepSeek models to server-side search, other models to the Search API). Count calls from session events with the effective date.  _(was #8, minor feat)_
 6. ~~**Pricing coverage panel.**~~ _(shipped v0.19.0 gaps list + v0.20.0 coverage panel: catalog verification date per provider, priced/unpriced counts, active overrides, StepFun grandfathering note, copy-ready override template.)_ Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
-7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
+7. ~~**Persisted balance history and runway.**~~ _(shipped v0.27.0: snapshots persist under `$DSH_HOME`, sparkline + days-left on the card and dock, DeepSeek peak/off-peak rates. Leftover: a fuller chart than the sparkline, and a runway that can mix observed usage-by-period when snapshot spacing is coarse.)_ Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
 8. ~~**Soft budget hints.**~~ _(shipped v0.23.0 as a per-session `sessionBudget`: spent/remaining, near/over level, steps that still fit, cheapest step, dock chip. Leftover: a daily budget across sessions.)_ **Soft budget hints.** Daily/session budget in settings; when near the limit, the advisor highlights the cheapest next step (off-peak wait, compact, cheaper configured model). Advice only, never blocks.  _(was #12, minor feat)_
 9. ~~**Cache-break detector.**~~ _(shipped v0.18.0: advisor card lists the latest 3 breaks with cause and extra cost; follow-up idea: surface breaks per turn in the session drill-down and flag the dock when the latest turn broke the cache.)_ Flag turns where cache-hit ratio collapses unexpectedly (prefix change, model switch, compaction) and estimate what the break cost.  _(was #13, patch feat)_
 10. **Official DeepSeek CNY list prices.** The Chinese official pricing page publishes CNY rates that do not match official USD times a single FX rate (Flash implies about 6.67, Pro about 6.82). The plugin today uses official USD plus optional `usdToCny`. Offer official CNY DeepSeek estimates for accounts billed in CNY, without inventing a rate for mixed-currency totals.  _(patch feat; product decision on when to use CNY vs USD)_
 
 ### UX
+
+0. ~~**Runway copy on the balance card and dock.**~~ _(shipped v0.27.0: days-left, peak/off-peak line, and insufficient/no-spend/top-up hints in zh / zh-TW / en.)_
 
 1. ~~**Docs refresh.**~~ _(shipped v0.15.3)_ Current screenshots (advisor card, session drill-down), advisor docs and the planned-but-unshipped `dsh_balance_advise` note in README/README_EN, plus `docs/estimates.md` (zh/en).
 2. ~~**Advisor empty/unavailable guidance.**~~ _(shipped v0.16.2)_ When there is no priced sample, or advice fails to load, the card and dock now include a short next step and a refresh button instead of only a status line.
@@ -72,6 +74,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.27.0 — [Feature] Persisted balance history and days-left runway (DeepSeek peak/off-peak aware), [UX] runway copy and empty-state hints on the card and dock, [Bugfix] sparkline X uses wall-clock time and case-insensitive currency matching.
 
 - [x] v0.26.0 — [Feature] Search/Fetch per-call fees, [UX] Search & Fetch line + request markers + advisor note, [Bugfix] USD session budget converts CNY spend when `usdToCny` is set, [Stability] `check-prices` asserts official Search/Fetch rates.
 

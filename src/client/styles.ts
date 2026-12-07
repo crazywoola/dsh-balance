@@ -45,6 +45,10 @@ export const balanceStyles = `
 .dsh-balance-sparkline { display: block; width: 100%; height: 28px; margin-top: 12px; }
 .dsh-balance-sparkline polyline { fill: none; stroke: var(--dsw-alias-state-business-primary, #4d6bfe); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dsh-balance-sparkline circle { fill: var(--dsw-alias-state-business-primary, #4d6bfe); }
+.dsh-balance-runway { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--ledger-muted); }
+.dsh-balance-runway p { margin: 0; }
+.dsh-balance-runway-period { margin-top: 2px; }
+.dsh-balance-runway[data-runway-status='ok'] { color: var(--dsw-alias-text-primary, inherit); }
 .dsh-billing-coverage strong { color: var(--dsw-alias-state-warn-primary, #d99525); }
 .dsh-balance-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding-top: 16px; border-top: 1px solid var(--ledger-line); }
 .dsh-balance-breakdown dt { font-size: 12px; color: var(--ledger-muted); line-height: 1.5; }

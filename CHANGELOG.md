@@ -8,6 +8,17 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-07
+
+### Added
+- [Feature] Persisted balance history and runway. Live balance snapshots are stored under `$DSH_HOME/dsh-balance/balance-history.json` (last 90 days, at most 400 points) so the Settings trend survives a Host restart. When the balance has dropped over at least an hour, the card and composer dock estimate about how many days of balance remain at the recent burn rate. DeepSeek accounts also show a peak-hour vs off-peak rate (peak spend is attributed with the official 2× multiplier across mixed windows). Top-up intervals are skipped so a deposit does not look like negative spend. Estimates are omitted when the window is too short, the balance is flat, or only a top-up was seen (zh / zh-TW / en).
+
+### Changed
+- [UX] The balance card states the runway in plain language, including “less than a day” / “more than 90 days”, a peak vs off-peak line when both rates exist, and a short hint when history is not enough to estimate. The composer dock appends the same day count next to each currency. Empty, error, and no-spend states stay in sync across locales.
+
+### Fixed
+- [Bugfix] The Settings sparkline treated observations as evenly spaced, so a drop over a week looked the same as two queries minutes apart. It now plots X by wall-clock time. Currency matching on the series is case-insensitive, matching the low-balance thresholds.
+
 ## [0.26.0] - 2026-12-07
 
 ### Added

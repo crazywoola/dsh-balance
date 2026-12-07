@@ -27,7 +27,7 @@ The composer readout follows the current session’s provider and model. The Set
 - Export the current view as JSON or CSV (overview: full summary or the visible category; session: request-level records) — data never leaves the machine
 - Enter a display-only USD→CNY rate on the usage page (kept in browser localStorage, no restart); the plugin's `usdToCny` config still takes precedence
 - Replace built-in prices with `pricingOverrides` (matched by provider + model, optional `effectiveFrom`); the model list and usage estimates follow
-- Show a recent balance trend (the last 48 in-process observations) in Settings and optional per-currency low-balance warnings (`lowBalance`), mirrored below the composer
+- Show a recent balance trend in Settings (persisted under `$DSH_HOME`, last 90 days) and an estimate of days of balance left from recent spend; optional per-currency low-balance warnings (`lowBalance`) and the runway are also shown below the composer
 - Custom date ranges and twelve common time zones (browser default); month-to-date projection at the current pace, plus a comparison with the immediately preceding period for bounded ranges
 - Retry balance and model queries on 429 / 5xx (honoring `Retry-After`, exponential backoff, at most three attempts)
 - Follows DeepSeek peak/off-peak pricing: the balance indicator below the composer turns orange during peak hours (09:00–12:00 and 14:00–18:00 Beijing time, Monday–Friday, excluding Chinese public holidays)
