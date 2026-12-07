@@ -156,12 +156,5 @@
     "@deepseek-ai/dsh-tools": {
       "optional": true
     }
-  },
-  "pnpm": {
-    "peerDependencyRules": {
-      "ignoreMissing": [
-        "@deepseek-ai/dsh-tools"
-      ]
-    }
   }
 }
