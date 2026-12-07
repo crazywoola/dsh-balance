@@ -1,6 +1,6 @@
 # Roadmap
 
-Last researched: 2026-12-04. This is the ranked backlog for the automated
+Last researched: 2026-12-07. This is the ranked backlog for the automated
 evolution routine. Each item is sized to ship as one release in a single run:
 implement → `pnpm check` → PR → squash-merge → tag → GitHub release.
 Take the highest unchecked item, unless an upstream break or a pricing change
@@ -34,7 +34,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 
 ### Bugfix
 
-0. ~~Unparseable timestamps broke the shared time comparator~~ _(shipped v0.23.0)_. ~~Surface cache breaks and compactions per turn in the session drill-down~~ _(shipped v0.22.0 as request-row markers)_. Next idea: the same `localeCompare`-on-time sort in other order-sensitive paths. ~~Skip/de-emphasise cache breaks across a model switch~~ _(shipped v0.21.0: only prefix changes report extra cost and raise the dock flag)_.
+0. ~~Usage page ignored the session's current model~~ _(shipped v0.25.0: Usage drill-down and conversation Usage tab now pass the composer directory selection into AdviceCard, matching the dock)_. ~~Unparseable timestamps broke the shared time comparator~~ _(shipped v0.23.0)_. ~~Surface cache breaks and compactions per turn in the session drill-down~~ _(shipped v0.22.0 as request-row markers)_. Next idea: the same `localeCompare`-on-time sort in other order-sensitive paths. ~~Skip/de-emphasise cache breaks across a model switch~~ _(shipped v0.21.0: only prefix changes report extra cost and raise the dock flag)_.
 
 1. ~~**zh-TW terminology review.**~~ _(shipped v0.15.2)_ Next idea: have a native reader spot-check advice/billing wording in context.
 2. ~~**Tokener unpublished cache-read estimates.**~~ _(shipped v0.16.3)_ `buildAdvice` already omits Tokener shapes with cache writes, but not embedding models whose cache-read rate is unpublished; a sample that includes cache reads can be estimated at $0 while usage billing leaves those requests unpriced. Align the advisor with billing.  _(patch fix)_
@@ -47,7 +47,7 @@ Organized by area; ranks within each area are priority order. Pick the area serv
 1. **Four-way next-step advisor.** _(shipped v0.15.0 as `/compact` now: continue / wait / compact / fresh; v0.17.0 added the "Cheapest" badge.)_ Extend the advisor to continue / wait for off-peak / `/compact` now / fresh session. `/compact` = summarizer request cost (DSH 0.2.3 uses the model that answered last) + post-compact cache shape (system prefix still hits, rewritten history misses).  _(was #4, minor feat)_
 2. ~~**Compaction payback and cache-cliff line.**~~ _(shipped v0.21.0: `detectCompactions` finds sharp same-model context shrinks, reports the cold-cache premium, per-turn savings and turns to pay back; the card shows a "Compaction payback" list and no longer duplicates the matching cache break. Leftover: the summarizer request's own cost is not in the log.)_ Detect compaction events in session logs; show what the turn after a compaction actually cost vs. the pre-compaction turn, and after how many turns the compaction pays back.  _(was #5, minor feat)_
 3. ~~**Advisor accuracy back-test.**~~ _(shipped v0.22.0: `backtest` on the advice response and a card line with median error, bias and reliability band. Leftover: back-test the other steps (compact/fresh) and show per-turn error in the drill-down.)_  _(was #6, patch feat)_
-4. **Read-only `dsh_balance_advise` agent tool.** Returns the four-way estimate for the current session so the model can decide to compact, wait or switch. Never acts on its own; documented in both READMEs.  _(was #7, minor feat)_
+4. ~~**Read-only `dsh_balance_advise` agent tool.**~~ _(shipped v0.25.0: current-session four-way estimates, no mutation, no prompt text; optional `tools` peer and graceful degrade when the service is missing. Leftover: optional compare-model argument, late registration if `tools` appears after the plugin starts.)_  _(was #7, minor feat)_
 5. **Search/Fetch fees.** DeepSeek Search/Fetch API is billed per successful call (USD 0.75 / CNY 5 per 1,000); since 2026-11-18 12:00 Beijing time, server-side search triggered by DeepSeek models is free and billed only as tokens (DSH 0.2.2-rc.5 routes DeepSeek models to server-side search, other models to the Search API). Count calls from session events with the effective date.  _(was #8, minor feat)_
 6. ~~**Pricing coverage panel.**~~ _(shipped v0.19.0 gaps list + v0.20.0 coverage panel: catalog verification date per provider, priced/unpriced counts, active overrides, StepFun grandfathering note, copy-ready override template.)_ Priced vs. unpriced models, catalog verification date per provider, active overrides, and the StepFun grandfathered-rate limitation, in one place on the Usage page.  _(was #9, patch feat)_
 7. **Persisted balance history and runway.** Store balance snapshots locally, chart them, and estimate days left from recent burn rate (peak vs. off-peak aware).  _(was #11, minor feat)_
@@ -72,6 +72,8 @@ Hotfixes (upstream DSH breaking a plugin API, official price changes) jump the
 queue and ship as patch releases.
 
 ## Done
+
+- [x] v0.25.0 — [Feature] Read-only `dsh_balance_advise` agent tool, [UX] advisor card/dock hint plus shipped docs, [Bugfix] Usage page uses the session's current model, [Stability] optional `tools` peer and degrade when the service is missing.
 
 - [x] v0.24.0 — [Feature] Provider aliases + Tokener 2026-12-05 catalog (`minimax-m4` and new GLM / stealth ids), [UX] gaps show canonical name and original id, [Bugfix] typo/custom provider ids no longer split into unknown coverage rows.
 - [x] v0.23.0 — [Feature] Soft session budget hints, [UX] budget line on the card + dock chip, [Bugfix] comparator stays transitive for unparseable timestamps, [Stability] `sessionBudget` validated at start-up.

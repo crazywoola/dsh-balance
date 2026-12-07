@@ -180,7 +180,7 @@ providers:
 
 这些数字是公开标准价估算，不是官方账单。StepFun `step-5-preview` 在使用 2026-10-14 之后的标准缓存命中价时，会注明账户可能仍享受 0.35 元／百万的保留价，插件无法识别。Tokener 按 2026-12-05 公开目录计价，已计入官方低谷价和上下文分档（如有），不套用原厂价格或 DeepSeek 的 2 倍峰谷倍率。无法定价的模型会被省略，不会显示为 $0。美元与原生人民币分别展示；只有配置了 `usdToCny` 才会给出人民币合计。
 
-本机只读接口为 `GET /dsh-balance/api/advice?session=…`（也可用 `sessionId`），仅本机可访问，响应不含 prompt 或会话正文。本版本尚未提供可供模型调用的 agent tool；只读的 `dsh_balance_advise` 仍在[路线图](./ROADMAP.md)中。
+本机只读接口为 `GET /dsh-balance/api/advice?session=…`（也可用 `sessionId`），仅本机可访问，响应不含 prompt 或会话正文。本版本提供只读 agent tool `dsh_balance_advise`：只估算**当前会话**的四向费用（继续 / 等待低谷 / `/compact` / 新开），不会自行压缩或换模型，也不会把 prompt 或会话正文交给模型。HTTP 接口保持不变。
 
 ## 扩展与设计
 

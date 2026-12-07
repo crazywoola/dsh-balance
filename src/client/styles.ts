@@ -298,6 +298,7 @@ export const balanceStyles = `
 .dsh-advice-dock.dsh-advice-guidance { gap: 4px; }
 .dsh-advice-dock .dsh-balance-refresh { min-height: 28px; padding: 0 8px; font-size: 11px; }
 .dsh-advice-note { color: var(--dsw-alias-label-dimmed, var(--dsw-alias-label-tertiary)); font-size: 10px; }
+.dsh-advice-tool-hint { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .dsh-advice-card { min-width: 0; border: .5px solid var(--ledger-line); border-radius: var(--dsw-radius-lg, 12px); padding: 20px; background: var(--ledger-paper); display: flex; flex-direction: column; gap: 10px; }
 .dsh-advice-card-head .dsh-balance-heading { font-size: 16px; }
 .dsh-advice-meta { margin: 0; color: var(--ledger-muted); font-size: 12px; line-height: 1.6; }

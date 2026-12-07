@@ -51,7 +51,7 @@ The card compares each priced request with the previous one. When the previous r
 
 When the prompt on the same model shrinks below 60% of the previous one (which had at least 2,000 tokens), the card records a compaction and shows **Compaction payback**: the premium the cold-cache turn cost over the following turn, how much each later turn saves versus before the compaction, and roughly how many turns it takes to pay back. With no later turn yet it says it is waiting; if later turns are not cheaper it says there is no payback yet. The matching entry is not repeated under cache breaks. Figures come from logged token shapes — the summarizer request itself is not in the log — so they remain estimates.
 
-This version has **no** agent tool the model can call. A read-only `dsh_balance_advise` tool is still on the [roadmap](../ROADMAP.md). Until then, use the UI or the local HTTP route above.
+The model can also call the read-only agent tool `dsh_balance_advise` for the same four-way estimates on the **current session**. The tool estimates only and never acts: it does not compact or switch models, and it never reads or returns prompt or session text. It cannot query other sessions. The UI and the local HTTP route above remain available.
 
 Local preview (no credentials):
 

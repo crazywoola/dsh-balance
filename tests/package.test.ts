@@ -9,6 +9,7 @@ const packageJson = JSON.parse(
   dsh?: { client?: { inject?: unknown[] } }
   engines?: { dsh?: string }
   peerDependencies?: Record<string, string>
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>
   devDependencies?: Record<string, string>
 }
 const cordisPatch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
@@ -28,6 +29,9 @@ describe('published package metadata', () => {
     expect(dshPeers).not.toHaveLength(0)
     for (const [name, range] of dshPeers) {
       const version = packageJson.devDependencies?.[name] ?? ''
+      const optional = packageJson.peerDependenciesMeta?.[name]?.optional === true
+      // Optional Host peers may be omitted from devDependencies so the test tree stays lean.
+      if (optional && version === '') continue
       expect(valid(version), name).toBe(version)
       expect(satisfies(version, range), name).toBe(true)
     }

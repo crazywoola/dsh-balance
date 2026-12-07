@@ -15,8 +15,11 @@ import {
   normalizeUsdToCny,
   USAGE_ROUTE,
 } from './billing.ts'
-import { ADVICE_ROUTE, buildAdvice } from './advice.ts'
-import type { AdviceApiResponse, AdviceSuccess } from './advice.ts'
+import { ADVICE_ROUTE } from './advice.ts'
+import type { AdviceApiResponse } from './advice.ts'
+import { buildAdviceForSession } from './session-advice.ts'
+import { registerAdviseTool } from './advise-tool.ts'
+import type { ToolsRegistry } from './advise-tool.ts'
 import { normalizeSessionBudget } from './budget.ts'
 import type { SessionBudgetConfig } from './budget.ts'
 import { UsageReader } from './usage-reader.ts'
@@ -40,6 +43,10 @@ import type {
 } from './billing.ts'
 
 export const name = 'dsh-balance'
+// Cordis 4.1 treats every `inject` key as required (the fiber stays inactive
+// until all are present). `tools` is therefore not declared here: the plugin
+// still loads in profiles without the tools service, and the tool is registered
+// only when `ctx.tools` is already available.
 export const inject = ['webServer', 'credentials', 'sessionPersistence']
 
 export interface ProviderConfig {
@@ -546,32 +553,26 @@ export function apply(ctx: Context, config: Config): void {
       return
     }
 
-    try {
-      const allSnapshots = await ctx.sessionPersistence.list()
-      usageReader.prune(allSnapshots)
-      const snapshot = allSnapshots.find(item => String(item.header.id) === parsedQuery.sessionId)
-      if (snapshot === undefined) {
-        sendJson(res, 404, usageFailure('SESSION_NOT_FOUND', '找不到指定会话'))
-        return
-      }
-      const source = await usageReader.read(snapshot, parsedQuery.refresh, pricingOverrides)
-      const usdToCny = normalizeUsdToCny(config.usdToCny)
-      const value: AdviceSuccess = buildAdvice({
-        sessionId: parsedQuery.sessionId,
-        records: source.records,
-        ...(parsedQuery.current === undefined ? {} : { current: parsedQuery.current }),
-        ...(parsedQuery.compare.length > 0 ? { compare: parsedQuery.compare } : {}),
-        configuredProviders: await listConfiguredProviders(),
-        pricingOverrides,
-        ...(usdToCny === undefined ? {} : { usdToCny }),
-        ...(sessionBudget === undefined ? {} : { sessionBudget }),
-        at: new Date(),
-      })
-      sendJson(res, 200, value)
-    } catch (error) {
-      ctx.logger.warn(error)
-      sendJson(res, 503, usageFailure('UPSTREAM_UNAVAILABLE', '读取会话消费记录失败，请稍后重试'))
+    const usdToCny = normalizeUsdToCny(config.usdToCny)
+    const value = await buildAdviceForSession({
+      sessionId: parsedQuery.sessionId,
+      usageReader,
+      listSnapshots: () => ctx.sessionPersistence.list(),
+      listConfiguredProviders,
+      pricingOverrides,
+      ...(usdToCny === undefined ? {} : { usdToCny }),
+      ...(sessionBudget === undefined ? {} : { sessionBudget }),
+      ...(parsedQuery.current === undefined ? {} : { current: parsedQuery.current }),
+      ...(parsedQuery.compare.length > 0 ? { compare: parsedQuery.compare } : {}),
+      refresh: parsedQuery.refresh,
+      at: new Date(),
+      onError: error => { ctx.logger.warn(error) },
+    })
+    if (!value.ok) {
+      sendJson(res, value.code === 'SESSION_NOT_FOUND' ? 404 : 503, value)
+      return
     }
+    sendJson(res, 200, value)
   }
 
   ctx.effect(
@@ -590,6 +591,23 @@ export function apply(ctx: Context, config: Config): void {
     () => ctx.webServer.register({ kind: 'exact', path: ADVICE_ROUTE, handler: adviceHandler }),
     `dsh-balance: ${ADVICE_ROUTE}`,
   )
+
+  const tools = (ctx as Context & { tools?: ToolsRegistry }).tools
+  if (tools !== undefined && typeof tools.register === 'function') {
+    const usdToCny = normalizeUsdToCny(config.usdToCny)
+    ctx.effect(
+      () => registerAdviseTool(tools, {
+        usageReader,
+        listSnapshots: () => ctx.sessionPersistence.list(),
+        listConfiguredProviders,
+        pricingOverrides,
+        ...(usdToCny === undefined ? {} : { usdToCny }),
+        ...(sessionBudget === undefined ? {} : { sessionBudget }),
+        onError: error => { ctx.logger.warn(error) },
+      }),
+      'dsh-balance: dsh_balance_advise',
+    )
+  }
 }
 
 export { BalanceQueryError, parseDeepSeekBalance, parseStepFunBalance, queryDeepSeekBalance, queryStepFunBalance, queryProviderBalance } from './balance.ts'
@@ -613,6 +631,9 @@ export {
 export { BUDGET_NEAR_SHARE, evaluateBudget, normalizeSessionBudget, sessionSpend } from './budget.ts'
 export type { AdviceBudget, BudgetCurrency, BudgetLevel, SessionBudget, SessionBudgetConfig } from './budget.ts'
 export { ADVICE_ROUTE, ADVICE_SAMPLE_LIMIT, buildAdvice, freshSessionUsage, medianTokenShape, medianTokens, recentPricedRequests } from './advice.ts'
+export { buildAdviceForSession, throwIfAborted } from './session-advice.ts'
+export { ADVISE_TOOL_DESCRIPTION, ADVISE_TOOL_NAME, createAdviseTool, currentModelFromAgent, presentAdviseCall, presentAdviseResult, registerAdviseTool, renderAdviseToolText, sessionIdFromExec, toAdviseToolPayload } from './advise-tool.ts'
+
 export type {
   ApiErrorCode,
   BalanceHistoryPoint,
