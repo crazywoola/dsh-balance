@@ -178,7 +178,7 @@ Narrow (360px) dark theme:
 
 These figures are published-rate estimates, not an official bill. When the post-2026-10-14 standard StepFun `step-5-preview` cache-hit rate is used, the UI notes that some accounts may still be grandfathered at 0.35 CNY per million tokens; the plugin cannot detect that. Tokener estimates use the 2026-12-05 public catalog, including official off-peak and context-tier rates where published, without vendor rates or the DeepSeek peak multiplier. Unpriced models are omitted rather than shown as $0. Native USD and CNY are shown separately; a combined CNY total appears only when `usdToCny` is set.
 
-The local read-only route is `GET /dsh-balance/api/advice?session=…` (`sessionId` is also accepted), loopback-only, and the payload never includes prompt or session text. This version has no agent tool the model can call; a read-only `dsh_balance_advise` tool is still on the [roadmap](./ROADMAP.md).
+The local read-only route is `GET /dsh-balance/api/advice?session=…` (`sessionId` is also accepted), loopback-only, and the payload never includes prompt or session text. This version also ships the read-only agent tool `dsh_balance_advise`: it returns the same four-way estimates (continue / wait for off-peak / `/compact` / fresh) for the **current session only**. It never compacts or switches models on its own, and it never includes prompt or session text. The HTTP route is unchanged.
 
 ## Extension and design
 

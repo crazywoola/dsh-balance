@@ -16,6 +16,8 @@ describe('advisor documentation', () => {
       expect(body).toMatch(/\/compact/)
       expect(body).toContain('dsh_balance_advise')
       expect(body).toContain('/dsh-balance/api/advice')
+      expect(body).not.toMatch(/still on the roadmap|仍在.{0,12}路线图|尚未提供可供模型调用|has \*\*no\*\* agent tool|本版本\*\*没有\*\*可供模型调用/)
+      expect(body).toMatch(/never (compacts|includes|reads)|does not compact|不会自行压缩|不会把 prompt|不會自行壓縮/)
     }
   })
 

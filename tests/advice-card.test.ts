@@ -7,7 +7,8 @@ import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
 import type { AdviceSuccess } from '../src/advice.ts'
 import { readFileSync } from 'node:fs'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
+import { zhTW } from '../src/client/locales-zh-tw.ts'
 
 const t: UsagePageProps['t'] = (key, values) => Object.entries(values ?? {}).reduce(
   (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), (en as Record<string, string>)[key] ?? key,
@@ -335,5 +336,55 @@ describe('session budget hint', () => {
     expect(budgetAlertOf(emptyAdvice({ budget: { ...budget, level: 'ok' } }))).toBeUndefined()
     expect(budgetAlertOf(emptyAdvice())).toBeUndefined()
     expect(budgetAlertOf({ ok: false, code: 'UPSTREAM_UNAVAILABLE', message: '' })).toBeUndefined()
+  })
+})
+
+
+function bind(dict: Record<string, string>) {
+  return (key: string, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), dict[key] ?? key,
+  )
+}
+
+function pricedAdvice(): AdviceSuccess {
+  const estimate = {
+    kind: 'now' as const, provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-07T02:00:00.000Z',
+    period: 'off-peak' as const, pricingVersion: 'v', costUsd: 0.1, combinedCny: null,
+  }
+  return emptyAdvice({
+    sampleSize: 1,
+    tokenShape: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    cheapest: 'now',
+    now: estimate,
+    afterChange: { ...estimate, kind: 'after-change', period: 'peak', costUsd: 0.2 },
+    fresh: { ...estimate, kind: 'fresh', costUsd: 0.3 },
+    compact: { ...estimate, kind: 'compact', costUsd: 0.15 },
+    coverage: { requests: 1, pricedRequests: 1, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [] },
+    caveats: ['estimate-not-a-bill'],
+  })
+}
+
+describe('advisor tool hint', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it.each([
+    ['en', en],
+    ['zh', zh],
+    ['zh-TW', zhTW],
+  ] as const)('renders the dsh_balance_advise hint in %s on the card and compact dock', async (_locale, dict) => {
+    const translate = bind(dict as Record<string, string>)
+    const loadAdvice = vi.fn().mockResolvedValue(pricedAdvice())
+    let card!: ReturnType<typeof create>
+    let dock!: ReturnType<typeof create>
+    await act(async () => {
+      card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t: translate as never }))
+      dock = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t: translate as never, compact: true }))
+    })
+    expect(JSON.stringify(card.toJSON())).toContain(dict['advice.toolHint'])
+    expect(JSON.stringify(dock.toJSON())).toContain(dict['advice.toolHint'])
+    expect(JSON.stringify(card.toJSON())).toContain('dsh_balance_advise')
+    card.unmount()
+    dock.unmount()
   })
 })

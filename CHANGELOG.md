@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-07
+
+### Added
+- [Feature] Read-only agent tool `dsh_balance_advise`. The model can ask for the current session's four-way next-turn estimate (continue / wait for off-peak / `/compact` / fresh) without being able to compact, switch models, or query another session. The payload never includes prompt or session text, and the tool is registered only when the Host `tools` service is present (`@deepseek-ai/dsh-tools` is an optional peer). The HTTP route `GET /dsh-balance/api/advice` is unchanged and shares the same advice helper.
+
+### Changed
+- [UX] The advisor card and compact composer dock mention that the model can call `dsh_balance_advise` for the same estimates, and that the tool never acts on its own (zh / zh-TW / en). README and `docs/estimates.md` (zh/en) now document the shipped tool instead of leaving it on the roadmap.
+
+### Fixed
+- [Bugfix] The Usage page session drill-down and the conversation Usage tab ignored the session's current model, so after a pending model switch they estimated the last billed request while the composer dock already used the new selection. Both views now read the same model directory as the dock when it is available.
+- [Stability] The plugin still loads in profiles that do not provide the tools service; the agent tool is simply not registered.
+
 ## [0.24.0] - 2026-12-05
 
 ### Added

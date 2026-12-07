@@ -1,4 +1,5 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -137,7 +138,7 @@ export function apply(ctx: ClientContext): void {
     name: 'main',
     key: 'dsh-usage',
     locale: LOCALE_NS,
-    inject: (): UsageTabInjected => ({ loadUsage, loadAdvice }),
+    inject: (): UsageTabInjected => ({ loadUsage, loadAdvice, directoryFor: sessionId => ctx.modelDirectories.directoryFor(sessionId as SessionId) }),
   }, UsagePage))
 
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -163,7 +164,7 @@ export function apply(ctx: ClientContext): void {
     order: 30,
     label: () => t('billing.tab'),
     locale: LOCALE_NS,
-    inject: (): UsageTabInjected => ({ loadUsage, loadAdvice }),
+    inject: (): UsageTabInjected => ({ loadUsage, loadAdvice, directoryFor: sessionId => ctx.modelDirectories.directoryFor(sessionId as SessionId) }),
   }, BillingView))
 
   ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({

@@ -733,3 +733,55 @@ it('keeps the plain toggle label when no step is cheapest or advice fails', asyn
   })
   expect(root.root.findByProps({ className: 'dsh-balance-dock-advice-toggle' }).children.join('')).toBe('Next-turn estimate')
 })
+
+
+it("passes the session's current model into AdviceCard on Usage and BillingView", async () => {
+  const base = usage(10)
+  if (!base.ok || base.scope !== 'all') throw new Error('invalid fixture')
+  const session: UsageApiResponse = {
+    ok: true, scope: 'session', fetchedAt: new Date().toISOString(), source: 'live',
+    summary: base.summary, session: { ...base.summary.totals, sessionId: 'session-a', title: 'Session A' },
+    requests: [{ sessionId: 'session-a', seq: 1, turn: 1, step: 0, time: new Date().toISOString(), provider: 'deepseek', model: 'deepseek-flash', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.01, billingStatus: 'priced' as const }],
+  }
+  const all = usage(10)
+  if (!all.ok || all.scope !== 'all') throw new Error('invalid fixture')
+  all.summary.bySession = [{ ...all.summary.totals, sessionId: 'session-a', title: 'Session A' }]
+  const loadUsage = vi.fn<UsageTabInjected['loadUsage']>().mockResolvedValueOnce(all).mockResolvedValue(session)
+  const loadAdvice = vi.fn<(options: { sessionId: string; provider?: string; model?: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
+  const selection = directory('deepseek', 'deepseek-v4-pro')
+  const directoryFor = vi.fn((sessionId: string) => {
+    expect(sessionId).toBe('session-a')
+    return selection
+  })
+  let root!: ReactTestRenderer
+  await act(async () => { root = create(createElement(BillingOverview, { loadUsage, loadAdvice, directoryFor, t })); roots.push(root) })
+  await act(async () => { root.root.findAllByProps({ role: 'tab' })[2]!.props.onClick() })
+  await act(async () => { root.root.findByProps({ className: 'dsh-billing-session-title dsh-billing-session-action' }).props.onClick() })
+  expect(loadAdvice).toHaveBeenCalled()
+  expect(loadAdvice.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'session-a', provider: 'deepseek', model: 'deepseek-v4-pro' })
+
+  const viewLoadUsage = vi.fn<UsageTabInjected['loadUsage']>().mockResolvedValue(session)
+  const viewAdvice = vi.fn<(options: { sessionId: string; provider?: string; model?: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
+  const props = { sessionId: 'session-a', t, loadUsage: viewLoadUsage, loadAdvice: viewAdvice, directoryFor, useSession: () => false, useProjection: () => ({}) } as BillingViewProps
+  await act(async () => { root = create(createElement(BillingView, props)); roots.push(root) })
+  expect(viewAdvice.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'session-a', provider: 'deepseek', model: 'deepseek-v4-pro' })
+})
+
+it('still loads Usage advice by sessionId only when no model directory is provided', async () => {
+  const base = usage(10)
+  if (!base.ok || base.scope !== 'all') throw new Error('invalid fixture')
+  const session: UsageApiResponse = {
+    ok: true, scope: 'session', fetchedAt: new Date().toISOString(), source: 'live',
+    summary: base.summary, session: { ...base.summary.totals, sessionId: 'a', title: 'a' },
+    requests: [{ sessionId: 'a', seq: 1, turn: 1, step: 0, time: new Date().toISOString(), provider: 'deepseek', model: 'deepseek-flash', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0.01, billingStatus: 'priced' as const }],
+  }
+  const loadUsage = vi.fn<UsageTabInjected['loadUsage']>().mockResolvedValue(session)
+  const loadAdvice = vi.fn<(options: { sessionId: string; provider?: string; model?: string }, signal: AbortSignal) => Promise<AdviceApiResponse>>().mockResolvedValue(adviceSuccess())
+  const props = { sessionId: 'a', t, loadUsage, loadAdvice, useSession: () => false, useProjection: () => ({}) } as BillingViewProps
+  let root!: ReactTestRenderer
+  await act(async () => { root = create(createElement(BillingView, props)); roots.push(root) })
+  expect(loadAdvice).toHaveBeenCalledOnce()
+  expect(loadAdvice.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'a' })
+  expect(loadAdvice.mock.calls[0]?.[0]).not.toHaveProperty('provider')
+  expect(loadAdvice.mock.calls[0]?.[0]).not.toHaveProperty('model')
+})

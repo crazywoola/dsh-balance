@@ -179,6 +179,7 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       ))}
       {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
+      <div className="dsh-advice-note dsh-advice-tool-hint">{t('advice.toolHint')}</div>
     </div>
   )
 }
@@ -290,6 +291,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       <div className="dsh-advice-card-head">
         <h3 id="dsh-advice-title" className="dsh-balance-heading">{t('advice.title')}</h3>
         <p className="dsh-balance-copy">{t('advice.copy')}</p>
+        <p className="dsh-advice-note dsh-advice-tool-hint">{t('advice.toolHint')}</p>
       </div>
       <p className="dsh-advice-meta">
         {t(`advice.period.${advice.currentPeriod}` as DshBalanceLocaleKey)}

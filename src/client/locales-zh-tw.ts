@@ -187,6 +187,7 @@ export const zhTW: LocaleDictOf<typeof LOCALE_NS> = {
   'error.UPSTREAM_UNAVAILABLE': '無法連線到 API',
   'advice.title': '下輪費用估算',
   'advice.copy': '依本工作階段近期已計費請求的 token 構成估算下輪費用，不是官方帳單。估算不會外傳工作階段內容，也不會自動換模型。',
+  'advice.toolHint': '模型可呼叫唯讀工具 dsh_balance_advise，取得同一套四向估算。工具不會自行壓縮或換模型。',
   'advice.dockToggle': '下輪估算',
   'advice.dockCollapse': '收起估算',
   'advice.loading': '正在估算下輪費用…',

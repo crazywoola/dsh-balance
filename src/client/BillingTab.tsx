@@ -1,5 +1,5 @@
 import type {} from '@deepseek-ai/dsh-token-meter/client'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
@@ -33,9 +33,19 @@ export interface UsageLoadOptions {
   forceRefresh?: boolean
 }
 
+/** Optional model-directory accessor, same source as the composer dock. */
+export interface SessionModelDirectory {
+  store: {
+    subscribe: (listener: () => void) => () => void
+    getSnapshot: () => { current: { provider: string; model: string } | null; status?: string }
+  }
+  load?: () => Promise<unknown>
+}
+
 export interface UsageTabInjected {
   loadUsage: (options: UsageLoadOptions, signal: AbortSignal) => Promise<UsageApiResponse>
   loadAdvice?: (options: AdviceLoadOptions, signal: AbortSignal) => Promise<AdviceApiResponse>
+  directoryFor?: (sessionId: string) => SessionModelDirectory
 }
 
 export type BillingOverviewProps = UsageTabInjected & PropsLocale<typeof LOCALE_NS> & { provider?: string }
@@ -551,7 +561,42 @@ function useUsageResult(loadUsage: UsageTabInjected['loadUsage'], options: Usage
   return { result: state?.options === options ? state.result : undefined, loading, refresh: () => { void load(true) } }
 }
 
-export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingOverviewProps) {
+
+const idleSubscribe = () => () => {}
+const IDLE_SNAPSHOT: { current: { provider: string; model: string } | null; status?: string } = { current: null, status: 'idle' }
+const idleSnapshot = (): typeof IDLE_SNAPSHOT => IDLE_SNAPSHOT
+
+/** Current composer selection for a viewed session, when a directory accessor is present. */
+function useSessionAdviceModel(directoryFor: UsageTabInjected['directoryFor'], sessionId: string | undefined): { provider?: string; model?: string } {
+  const directory = sessionId !== undefined && directoryFor !== undefined ? directoryFor(sessionId) : undefined
+  const snapshot = useSyncExternalStore(
+    directory === undefined ? idleSubscribe : directory.store.subscribe,
+    directory === undefined ? idleSnapshot : directory.store.getSnapshot,
+  )
+  useEffect(() => {
+    if (directory?.load !== undefined && snapshot.status === 'idle') void directory.load().catch(() => {})
+  }, [directory, snapshot.status])
+  const current = snapshot.current
+  if (current === null) return {}
+  const provider = findBalanceProvider(current.provider)?.id
+  const model = current.model
+  if (provider === undefined || model === undefined || model.length === 0) return {}
+  return { provider, model }
+}
+
+
+function SessionAdviceCard({ sessionId, loadAdvice, directoryFor, t, usdToCny }: {
+  sessionId: string
+  loadAdvice: NonNullable<UsageTabInjected['loadAdvice']>
+  directoryFor: UsageTabInjected['directoryFor']
+  t: BillingOverviewProps['t']
+  usdToCny: number | null
+}) {
+  const selection = useSessionAdviceModel(directoryFor, sessionId)
+  return <AdviceCard sessionId={sessionId} {...selection} loadAdvice={loadAdvice} t={t} usdToCny={usdToCny} />
+}
+
+export function BillingOverview({ loadUsage, loadAdvice, directoryFor, t, provider }: BillingOverviewProps) {
   const [providerScope, setProviderScope] = useState<'selected' | 'all'>('selected')
   const selectedProvider = providerScope === 'all' ? undefined : provider
   const browserTimeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', [])
@@ -686,7 +731,7 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
         {sessionResult !== undefined ? <>
           <SummaryCards summary={sessionResult.summary} t={t} usdToCny={effectiveRate} showProjection={false} />
           <PricingGaps summary={sessionResult.summary} t={t} />
-          {loadAdvice === undefined ? null : <AdviceCard sessionId={sessionResult.session.sessionId} loadAdvice={loadAdvice} t={t} usdToCny={effectiveRate} />}
+          {loadAdvice === undefined ? null : <SessionAdviceCard sessionId={sessionResult.session.sessionId} loadAdvice={loadAdvice} directoryFor={directoryFor} t={t} usdToCny={effectiveRate} />}
           <p className="dsh-balance-meta">{t('billing.estimate')}</p>
           <SessionDetails key={sessionResult.session.sessionId} result={sessionResult} t={t} usdToCny={effectiveRate} />
           <p className="dsh-balance-meta">{t('meta.updated', { time: new Date(sessionResult.fetchedAt).toLocaleString(t('locale.tag')) })}{sessionResult.source === 'cache' ? t('meta.cached') : ''}</p>
@@ -696,7 +741,7 @@ export function BillingOverview({ loadUsage, loadAdvice, t, provider }: BillingO
   )
 }
 
-export function BillingView({ loadUsage, loadAdvice, sessionId, useSession, useProjection, t }: BillingViewProps) {
+export function BillingView({ loadUsage, loadAdvice, directoryFor, sessionId, useSession, useProjection, t }: BillingViewProps) {
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', [])
   const [localRate] = useState(readStoredRate)
   const running = useSession(snapshot => snapshot.running)
@@ -723,7 +768,7 @@ export function BillingView({ loadUsage, loadAdvice, sessionId, useSession, useP
       {sessionResult !== undefined ? <>
         <SummaryCards summary={sessionResult.summary} t={t} usdToCny={effectiveRate} showProjection={false} />
         <PricingGaps summary={sessionResult.summary} t={t} />
-        {loadAdvice === undefined ? null : <AdviceCard sessionId={sessionId} loadAdvice={loadAdvice} t={t} usdToCny={effectiveRate} />}
+        {loadAdvice === undefined ? null : <SessionAdviceCard sessionId={sessionId} loadAdvice={loadAdvice} directoryFor={directoryFor} t={t} usdToCny={effectiveRate} />}
         <p className="dsh-balance-meta">{t('billing.estimate')}</p>
         <SessionDetails key={sessionId} result={sessionResult} t={t} usdToCny={effectiveRate} />
         <p className="dsh-balance-meta">{t('meta.updated', { time: new Date(sessionResult.fetchedAt).toLocaleString(t('locale.tag')) })}{sessionResult.source === 'cache' ? t('meta.cached') : ''}</p>
