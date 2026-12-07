@@ -78,6 +78,7 @@ export function parseHtmlTables(html: string): string[][]
 export function stripFootnote(label: string): string
 export function parseMoney(text: string): Money | null
 export function parseDeepSeekPricingPage(html: string): Record<string, DeepSeekOfficialQuote>
+export function parseDeepSeekSearchFetchPricing(html: string): { currency?: string; search: number; fetch: number }
 export function parseStepFunTextPricingTable(html: string): Record<string, StepFunOfficialRates>
 export function parseTokenerCatalog(data: string | object): TokenerOfficialCatalog
 export function diffOfficialCatalog(expected: unknown, live: object): CatalogCheckResult

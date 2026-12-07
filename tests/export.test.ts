@@ -55,12 +55,12 @@ describe('usage exporters', () => {
 
   it('exports the visible category table with totals columns', () => {
     const csv = overviewCsv(summary, 'model')
-    expect(csv.split('\n')[0]).toBe('provider,model,requests,pricedRequests,freeRequests,unpricedRequests,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,nativeCostCny')
-    expect(csv).toContain('deepseek,deepseek-v4-flash,2,1,1,0,1000,200,30,40,0.66,0')
-    expect(overviewCsv(summary, 'day').split('\n')[0]).toBe('date,requests,pricedRequests,freeRequests,unpricedRequests,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,nativeCostCny')
-    expect(overviewCsv(summary, 'provider')).toContain('deepseek,2,1,1,0,1000,200,30,40,0.66,0')
+    expect(csv.split('\n')[0]).toBe('provider,model,requests,pricedRequests,freeRequests,unpricedRequests,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,nativeCostCny,searchBilledCalls,searchFreeCalls,searchFeeUsd')
+    expect(csv).toContain('deepseek,deepseek-v4-flash,2,1,1,0,1000,200,30,40,0.66,0,,,')
+    expect(overviewCsv(summary, 'day').split('\n')[0]).toBe('date,requests,pricedRequests,freeRequests,unpricedRequests,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,nativeCostCny,searchBilledCalls,searchFreeCalls,searchFeeUsd')
+    expect(overviewCsv(summary, 'provider')).toContain('deepseek,2,1,1,0,1000,200,30,40,0.66,0,,,')
     // Session titles with commas, quotes and newlines survive the round trip.
-    expect(overviewCsv(summary, 'session')).toContain('"a""b,c","Line\nbreak",2,1,1,0,1000,200,30,40,0.66,0')
+    expect(overviewCsv(summary, 'session')).toContain('"a""b,c","Line\nbreak",2,1,1,0,1000,200,30,40,0.66,0,,,')
   })
 
   it('exports the full summary with its filters as JSON', () => {
@@ -80,9 +80,9 @@ describe('usage exporters', () => {
     }
     const csv = sessionCsv([request, unpriced])
     const lines = csv.trim().split('\n')
-    expect(lines[0]).toBe('time,provider,model,turn,step,billingStatus,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,costCny,pricingVersion,unknownReason')
-    expect(lines[1]).toBe('2026-11-09T00:00:01.000Z,deepseek,deepseek-v4-flash,1,0,priced,1000,200,30,0,0.66,,deepseek-v4-2026-08-17,')
-    expect(lines[2]).toBe('2026-11-09T00:00:01.000Z,,,1,0,priced,1000,200,30,0,,7,,unknown-model')
+    expect(lines[0]).toBe('time,provider,model,turn,step,billingStatus,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,costUsd,costCny,searchBilledCalls,searchFreeCalls,searchFeeUsd,pricingVersion,unknownReason')
+    expect(lines[1]).toBe('2026-11-09T00:00:01.000Z,deepseek,deepseek-v4-flash,1,0,priced,1000,200,30,0,0.66,,,,,deepseek-v4-2026-08-17,')
+    expect(lines[2]).toBe('2026-11-09T00:00:01.000Z,,,1,0,priced,1000,200,30,0,,7,,,,,unknown-model')
   })
 
   it('exports one session with its summary and requests as JSON', () => {

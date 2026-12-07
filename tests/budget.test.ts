@@ -32,6 +32,8 @@ describe('session budget', () => {
     expect(sessionSpend(rows, 'USD')).toEqual({ spent: 0.1, partial: true })
     expect(sessionSpend(rows, 'CNY')).toEqual({ spent: 0.5, partial: true })
     expect(sessionSpend(rows, 'CNY', 7)).toEqual({ spent: 1.2, partial: false })
+    // A USD budget with a fixed rate must include CNY spend, not only flag it as partial.
+    expect(sessionSpend(rows, 'USD', 7)).toEqual({ spent: Math.round((0.1 + 0.5 / 7) * 1_000_000_000_000) / 1_000_000_000_000, partial: false })
   })
 
   it('goes ok → near → over and suggests the cheapest step', () => {

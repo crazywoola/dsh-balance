@@ -34,6 +34,8 @@ const TOTALS_KEYS = [
   'costUsd', 'nativeCostCny',
 ] as const
 
+const SEARCH_FEE_KEYS = ['searchBilledCalls', 'searchFreeCalls', 'searchFeeUsd'] as const
+
 const TOTALS_COLUMNS: readonly CsvColumn[] = TOTALS_KEYS.map(key => ({ key, label: key }))
 
 function totalsFields(totals: UsageTotals): Record<string, string | number> {
@@ -42,14 +44,18 @@ function totalsFields(totals: UsageTotals): Record<string, string | number> {
     const value = totals[key]
     row[key] = typeof value === 'number' ? value : ''
   }
+  row.searchBilledCalls = totals.searchFees?.billedCalls ?? ''
+  row.searchFreeCalls = totals.searchFees?.freeCalls ?? ''
+  row.searchFeeUsd = totals.searchFees?.costUsd ?? ''
   return row
 }
 
 function categoryColumns(category: UsageCategory): readonly CsvColumn[] {
-  if (category === 'model') return [{ key: 'provider', label: 'provider' }, { key: 'model', label: 'model' }, ...TOTALS_COLUMNS]
-  if (category === 'provider') return [{ key: 'provider', label: 'provider' }, ...TOTALS_COLUMNS]
-  if (category === 'session') return [{ key: 'sessionId', label: 'sessionId' }, { key: 'title', label: 'title' }, ...TOTALS_COLUMNS]
-  return [{ key: 'date', label: 'date' }, ...TOTALS_COLUMNS]
+  const SEARCH_COLUMNS: readonly CsvColumn[] = SEARCH_FEE_KEYS.map(key => ({ key, label: key }))
+  if (category === 'model') return [{ key: 'provider', label: 'provider' }, { key: 'model', label: 'model' }, ...TOTALS_COLUMNS, ...SEARCH_COLUMNS]
+  if (category === 'provider') return [{ key: 'provider', label: 'provider' }, ...TOTALS_COLUMNS, ...SEARCH_COLUMNS]
+  if (category === 'session') return [{ key: 'sessionId', label: 'sessionId' }, { key: 'title', label: 'title' }, ...TOTALS_COLUMNS, ...SEARCH_COLUMNS]
+  return [{ key: 'date', label: 'date' }, ...TOTALS_COLUMNS, ...SEARCH_COLUMNS]
 }
 
 /** Export the category table the viewer currently sees. */
@@ -92,6 +98,9 @@ const REQUEST_COLUMNS: readonly CsvColumn[] = [
   { key: 'cacheWriteTokens', label: 'cacheWriteTokens' },
   { key: 'costUsd', label: 'costUsd' },
   { key: 'costCny', label: 'costCny' },
+  { key: 'searchBilledCalls', label: 'searchBilledCalls' },
+  { key: 'searchFreeCalls', label: 'searchFreeCalls' },
+  { key: 'searchFeeUsd', label: 'searchFeeUsd' },
   { key: 'pricingVersion', label: 'pricingVersion' },
   { key: 'unknownReason', label: 'unknownReason' },
 ]
@@ -111,6 +120,9 @@ export function sessionCsv(requests: readonly UsageRequestRecord[]): string {
     cacheWriteTokens: request.cacheWriteTokens,
     costUsd: request.costUsd ?? '',
     costCny: request.costCny ?? '',
+    searchBilledCalls: request.searchFees?.billedCalls ?? '',
+    searchFreeCalls: request.searchFees?.freeCalls ?? '',
+    searchFeeUsd: request.searchFees?.costUsd ?? '',
     pricingVersion: request.pricingVersion ?? '',
     unknownReason: request.unknownReason ?? '',
   })))

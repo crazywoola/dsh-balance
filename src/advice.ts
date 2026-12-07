@@ -12,6 +12,7 @@ import type { CompactionEvent } from './compactions.ts'
 import type { CacheBreak } from './cache-breaks.ts'
 import { evaluateBudget } from './budget.ts'
 import type { AdviceBudget, SessionBudget } from './budget.ts'
+import { addUsdToolFee, medianSampleToolFeeUsd, sessionSearchFeeSummary, type SearchFeeSummary } from './search-fees.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
 
 export const ADVICE_ROUTE = '/dsh-balance/api/advice'
@@ -42,6 +43,8 @@ export type AdviceCaveat =
   | 'unpriced-omitted'
   | 'holiday-calendar-stale'
   | 'compact-assumptions'
+  | 'search-provider-assumed'
+  | 'search-fees-omitted-on-compact-fresh'
 
 export type AdviceStep = 'now' | 'after-change' | 'fresh' | 'compact'
 
@@ -55,6 +58,8 @@ export interface AdviceEstimate {
   costUsd: number | null
   costCny?: number
   combinedCny: number | null
+  /** Median per-turn Search/Fetch fee included in this estimate, when any. Tool fees have no peak multiplier. */
+  toolFeeUsd?: number
 }
 
 export interface AdviceCoverage {
@@ -94,6 +99,10 @@ export interface AdviceSuccess {
   /** Soft session-budget status; omitted when no `sessionBudget` is configured. Advice only. */
   budget?: AdviceBudget
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
+  /** Session Search/Fetch activity; omitted when the session has no such calls, or on older cached advice. */
+  searchFees?: SearchFeeSummary
+  /** Median per-turn billed Search/Fetch fee from the priced sample; included in now / after-change only. */
+  typicalToolFeeUsd?: number
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
 }
@@ -386,10 +395,21 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     }
   }
 
+  const typicalToolFeeUsd = medianSampleToolFeeUsd(sample)
+  const searchFees = sessionSearchFeeSummary(input.records)
+  const withToolFee = (estimate: AdviceEstimate | undefined): AdviceEstimate | undefined => {
+    if (estimate === undefined || typicalToolFeeUsd === undefined || typicalToolFeeUsd <= 0) return estimate
+    return { ...addUsdToolFee(estimate, typicalToolFeeUsd, usdToCny), toolFeeUsd: typicalToolFeeUsd }
+  }
+  // Tool fees have no peak multiplier. compact / fresh omit them: those steps do not
+  // imply another Search or Fetch call, and inventing one would overstate the cost.
+  const nowPriced = withToolFee(now)
+  const afterPriced = withToolFee(afterChange)
+
   const pricedRequests = input.records.filter(record => record.billingStatus === 'priced').length
   const freeRequests = input.records.filter(record => record.billingStatus === 'free').length
   const unpricedRequests = input.records.filter(record => record.billingStatus === 'unpriced').length
-  const estimates = [now, afterChange, fresh, compact, ...alternatives]
+  const estimates = [nowPriced, afterPriced, fresh, compact, ...alternatives]
   const usedStep5Standard = estimates.some(item =>
     item?.provider === 'stepfun' && (item.model === 'step-5-preview' || item.model === 'step-5') && item.pricingVersion !== 'stepfun-reference-2026-09-30')
   const usedTokener = estimates.some(item => item?.provider === 'tokener')
@@ -406,11 +426,13 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   if (omittedUnpriced) caveats.push('unpriced-omitted')
   if (compact !== undefined) caveats.push('compact-assumptions')
   if (isBeyondHolidayCalendar(at)) caveats.push('holiday-calendar-stale')
+  if (searchFees?.assumedDefault && current !== undefined && (findBalanceProvider(current.provider)?.id ?? current.provider) === 'deepseek') caveats.push('search-provider-assumed')
+  if (searchFees !== undefined && searchFees.totalCalls > 0) caveats.push('search-fees-omitted-on-compact-fresh')
 
   const backtest = backtestAdvice(input.records, overrides, sampleLimit)
   const budget = input.sessionBudget === undefined ? undefined
-    : evaluateBudget(input.sessionBudget, input.records, [['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]], usdToCny)
-  const cheapest = cheapestStep([['now', now], ['after-change', afterChange], ['fresh', fresh], ['compact', compact]])
+    : evaluateBudget(input.sessionBudget, input.records, [['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]], usdToCny)
+  const cheapest = cheapestStep([['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]])
 
   // Catalog versions are collected from estimates actually shown, not unused tables.
   const catalogEntries = [...new Map(
@@ -430,8 +452,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     sampleLimit,
     tokenShape: tokenShape ?? null,
     ...(current === undefined ? {} : { current }),
-    ...(now === undefined ? {} : { now }),
-    ...(afterChange === undefined ? {} : { afterChange }),
+    ...(nowPriced === undefined ? {} : { now: nowPriced }),
+    ...(afterPriced === undefined ? {} : { afterChange: afterPriced }),
     ...(fresh === undefined ? {} : { fresh }),
     ...(compact === undefined ? {} : { compact }),
     ...(cheapest === undefined ? {} : { cheapest }),
@@ -441,6 +463,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(backtest === undefined ? {} : { backtest }),
     ...(budget === undefined ? {} : { budget }),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
+    ...(searchFees === undefined ? {} : { searchFees }),
+    ...(typicalToolFeeUsd === undefined ? {} : { typicalToolFeeUsd }),
     coverage: {
       requests: input.records.length,
       pricedRequests,

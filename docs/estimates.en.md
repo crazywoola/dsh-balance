@@ -28,6 +28,13 @@ If the session has no priced requests, the current model cannot be priced, or th
 
 “Saved by continuing this session vs starting over” is the difference between the fresh-session estimate and the current-period estimate. The card may also compare other official models already configured in this Harness that can actually be priced (same median usage, current period). Unpriced models are omitted rather than shown as $0. Tokener models are compared only when they are already in the session or current selection; they are not expanded from a built-in alternative catalog.
 
+
+## Search and Fetch per-call fees
+
+The DeepSeek Search / Fetch APIs are billed per successful request at $0.75 per 1,000 (the official CNY list price is CNY 5 per 1,000; this plugin records only the USD fee so a configured `usdToCny` does not double-count). A call is billed only on HTTP 200 with a result; failures, empty searches, timeouts and 404s are free. From 12:00 on 2026-11-18 Beijing time, server-side search and web fetch triggered when calling the model are no longer billed per use — results are billed as model tokens. Direct Search/Fetch API calls remain billed, including Harness when "Web search provider" is "DeepSeek Search API". If the log does not record that setting, DeepSeek-routed models after that cutoff default to server-side search, and other models default to the Search API; the card notes that assumption.
+
+When the recent priced sample includes such calls, **continue** and **wait for off-peak** add the sample's median per-turn tool fee (including $0 turns, with no peak multiplier). **Compact now** and a **fresh session** do not assume Search/Fetch will still run, so that fee is omitted. Already-billed per-call fees count toward the session budget.
+
 ## Prices, peak hours, and limits
 
 - **DeepSeek**: [official USD rates](https://api-docs.deepseek.com/quick_start/pricing/) with Beijing-time peak hours. Peak is Monday–Friday 09:00–12:00 and 14:00–18:00, excluding Chinese public holidays; weekends and those holidays are all-day off-peak. The built-in holiday calendar currently runs through 2027; later dates are estimated as ordinary weekdays and the card says so.

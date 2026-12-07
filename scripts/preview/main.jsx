@@ -66,7 +66,9 @@ const loadAdvice = async () => {
     cacheSavings: { costUsd: 0.041976, combinedCny: 0.302227 },
     alternatives: [estimate('StepFun', 'evaluation-model-with-an-extra-long-identifier-and-context-window-2026-preview', null, 0.0912, 'standard')],
     coverage: { status: 'partial', pricedRequests: 18, unpricedRequests: 2, requests: 20, catalog: [{ provider: 'deepseek-official', pricingVersion: '2026-11-24' }, { provider: 'stepfun', pricingVersion: '2026-11-25' }] },
-    caveats: ['estimate-not-a-bill', 'shape-may-differ', 'stepfun-grandfathering', 'tokener-snapshot', 'unpriced-omitted', 'holiday-calendar-stale', 'compact-assumptions'] }
+    searchFees: { billedCalls: 2, freeCalls: 3, unknownCalls: 0, totalCalls: 5, costUsd: 0.0015, assumedDefault: true },
+    typicalToolFeeUsd: 0.00075,
+    caveats: ['estimate-not-a-bill', 'shape-may-differ', 'stepfun-grandfathering', 'tokener-snapshot', 'unpriced-omitted', 'holiday-calendar-stale', 'compact-assumptions', 'search-fees-omitted-on-compact-fresh'] }
 }
 const loadModels = async (refresh, signal, provider = 'deepseek') => {
   await new Promise(resolve => setTimeout(resolve, provider === 'stepfun' ? 500 : 200))
@@ -109,6 +111,23 @@ const loadUsage = async (options) => {
         { type: 'assistant/message', seq: index * 2 + 1, time: at + 1000, data: { turn: Math.floor(index / 12) + 1, step: index % 12,
           message: { source: { provider: 'StepFun', model: dense ? ['step-5-preview', 'step-3.5-flash', 'evaluation-model-with-an-extra-long-identifier-and-context-window-2026-preview'][index % 3] : 'step-5-preview' } }, usage } }]
     }).flat()
+    if (state !== 'empty') {
+      const webAt = new Date('2026-12-01T04:00:00Z').getTime()
+      const turn = 20
+      events.push(
+        { type: 'request/header', seq: events.length, time: webAt, data: { header: { config: { provider: 'StepFun', model: 'step-5-preview' } }, reason: 'change' } },
+        { type: 'step/start', seq: events.length + 1, time: webAt, data: { turn, step: 0 } },
+        { type: 'assistant/message', seq: events.length + 2, time: webAt + 1000, data: { turn, step: 0, message: { source: { provider: 'StepFun', model: 'step-5-preview' } }, usage: { inputTokens: 2000, outputTokens: 400, cacheReadTokens: 8000, cacheWriteTokens: 0 } } },
+        { type: 'tool/call', seq: events.length + 3, time: webAt + 1500, data: { turn, step: 0, callId: 'search-ok', name: 'web_search', arguments: '{}' } },
+        { type: 'tool/result', seq: events.length + 4, time: webAt + 2000, data: { turn, step: 0, message: { role: 'tool', toolCallId: 'search-ok', source: { kind: 'tool', callId: 'search-ok' }, content: [{ type: 'text', text: 'sources' }] }, meta: { card: 'web', kind: 'search', sources: [{ url: 'https://example.com', title: 'Example' }], truncated: false } } },
+        { type: 'tool/call', seq: events.length + 5, time: webAt + 2500, data: { turn, step: 0, callId: 'search-empty', name: 'web_search', arguments: '{}' } },
+        { type: 'tool/result', seq: events.length + 6, time: webAt + 3000, data: { turn, step: 0, message: { role: 'tool', toolCallId: 'search-empty', source: { kind: 'tool', callId: 'search-empty' }, content: [{ type: 'text', text: '' }] }, meta: { card: 'web', kind: 'search', sources: [], truncated: false } } },
+        { type: 'tool/call', seq: events.length + 7, time: webAt + 3500, data: { turn, step: 0, callId: 'fetch-404', name: 'web_fetch', arguments: '{}' } },
+        { type: 'tool/result', seq: events.length + 8, time: webAt + 4000, data: { turn, step: 0, message: { role: 'tool', toolCallId: 'fetch-404', source: { kind: 'tool', callId: 'fetch-404' }, content: [{ type: 'text', text: '404' }] }, meta: { card: 'web', kind: 'fetch', url: 'https://missing.example', statusCode: 404, truncated: false } } },
+        { type: 'tool/call', seq: events.length + 9, time: webAt + 4500, data: { turn, step: 0, callId: 'fetch-ok', name: 'web_fetch', arguments: '{}' } },
+        { type: 'tool/result', seq: events.length + 10, time: webAt + 5000, data: { turn, step: 0, message: { role: 'tool', toolCallId: 'fetch-ok', source: { kind: 'tool', callId: 'fetch-ok' }, content: [{ type: 'text', text: '# Page' }] }, meta: { card: 'web', kind: 'fetch', url: 'https://example.com', statusCode: 200, truncated: false } } },
+      )
+    }
     sources.splice(0, sources.length, { sessionId: 'preview', title: 'StepFun conversation', inheritedEventCount: 0, events: state === 'empty' ? [] : events })
   }
   const aggregate = aggregateBilling(sources, options)

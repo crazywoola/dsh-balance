@@ -43,6 +43,8 @@ export interface OfficialCatalogExpectations {
   tokenerPeakHours: string[]
   tokenerPeakWeekdays: number[]
   holidays: string[]
+  deepseekSearchFetchUsd: { search: number; fetch: number }
+  deepseekSearchFetchCny: { search: number; fetch: number }
 }
 
 function scaleUsd(rates: UsdRates, factor: number): UsdRates {
@@ -114,6 +116,8 @@ export function officialCatalogExpectations(): OfficialCatalogExpectations {
     tokenerPeakHours: ['09:00-12:00', '14:00-18:00'],
     tokenerPeakWeekdays: [1, 2, 3, 4, 5],
     holidays: chinesePublicHolidayDates().sort(),
+    deepseekSearchFetchUsd: { search: 0.75, fetch: 0.75 },
+    deepseekSearchFetchCny: { search: 5, fetch: 5 },
   }
 }
 

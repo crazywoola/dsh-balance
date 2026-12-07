@@ -629,6 +629,12 @@ export {
   USAGE_ROUTE,
 } from './billing.ts'
 export { BUDGET_NEAR_SHARE, evaluateBudget, normalizeSessionBudget, sessionSpend } from './budget.ts'
+export {
+  SEARCH_FETCH_CNY_PER_THOUSAND,
+  SEARCH_FETCH_USD_PER_CALL,
+  SEARCH_FETCH_USD_PER_THOUSAND,
+  extractSearchFees,
+} from './search-fees.ts'
 export type { AdviceBudget, BudgetCurrency, BudgetLevel, SessionBudget, SessionBudgetConfig } from './budget.ts'
 export { ADVICE_ROUTE, ADVICE_SAMPLE_LIMIT, buildAdvice, freshSessionUsage, medianTokenShape, medianTokens, recentPricedRequests } from './advice.ts'
 export { buildAdviceForSession, throwIfAborted } from './session-advice.ts'
@@ -673,4 +679,6 @@ export type {
   UsageSessionSuccess,
   UsageSummary,
   UsageTotals,
+  SearchFeeCall,
+  SearchFeeSummary,
 } from './billing.ts'

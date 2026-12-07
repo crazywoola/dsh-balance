@@ -12,6 +12,7 @@ import {
   parseHtmlTables,
   parseStepFunTextPricingTable,
   parseTokenerCatalog,
+  parseDeepSeekSearchFetchPricing,
 } from '../scripts/check-prices.mjs'
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
@@ -52,6 +53,8 @@ describe('official catalog expectations', () => {
       outputUsdPerMillion: 0.6,
     })
     expect(expected.holidays).toHaveLength(62)
+    expect(expected.deepseekSearchFetchUsd).toEqual({ search: 0.75, fetch: 0.75 })
+    expect(expected.deepseekSearchFetchCny).toEqual({ search: 5, fetch: 5 })
   })
 })
 
@@ -76,6 +79,15 @@ describe('pricing page parsers', () => {
     expect(parsed['deepseek-flash']?.currency).toBe('CNY')
     expect(parsed['deepseek-flash']?.offPeak).toEqual({ cacheHit: 0.02, cacheMiss: 1, output: 4 })
     expect(parsed['deepseek-v4-pro']?.peak).toEqual({ cacheHit: 0.30, cacheMiss: 9.0, output: 27.0 })
+  })
+
+  it('reads official Search and Fetch per-call rates from both pricing pages', () => {
+    expect(parseDeepSeekSearchFetchPricing(readPricing('deepseek-en.html'))).toEqual({
+      currency: 'USD', search: 0.75, fetch: 0.75,
+    })
+    expect(parseDeepSeekSearchFetchPricing(readPricing('deepseek-zh.html'))).toEqual({
+      currency: 'CNY', search: 5, fetch: 5,
+    })
   })
 
   it('reads the StepFun text-model table, including untracked official models', () => {
@@ -138,6 +150,14 @@ describe('catalog diff', () => {
       expect.objectContaining({ kind: 'official_only', provider: 'stepfun', model: 'step-6' }),
     ])
     expect(exitCodeFor(result)).toBe(1)
+  })
+
+  it('reports a Search/Fetch per-call rate change', () => {
+    const result = diffOfficialCatalog(expected, matchingLive({
+      deepseekSearchFetchUsd: { currency: 'USD', search: 1.5, fetch: 0.75 },
+    }))
+    expect(result.status).toBe('drift')
+    expect(result.findings.some(item => item.kind === 'rate_mismatch' && item.model === 'search-fetch-api')).toBe(true)
   })
 
   it('reports a DeepSeek off-peak rate change', () => {
