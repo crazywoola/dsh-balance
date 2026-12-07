@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/index.ts'
 import type { Config } from '../src/index.ts'
 
@@ -31,6 +34,14 @@ function setup(overrides: Partial<Config> = {}, route = '/dsh-balance/api/balanc
     },
   }
 }
+
+
+const originalDshHome = process.env.DSH_HOME
+beforeEach(() => { delete process.env.DSH_HOME })
+afterEach(() => {
+  if (originalDshHome === undefined) delete process.env.DSH_HOME
+  else process.env.DSH_HOME = originalDshHome
+})
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
@@ -102,6 +113,30 @@ describe('provider balance route', () => {
     expect(cached.source).toBe('cache')
     expect(cached.history).toHaveLength(2)
     expect(cached.lowBalance).toHaveLength(1)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+
+  it('persists history across Host restarts and estimates a runway after a drop', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-07T00:00:00Z'))
+    process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'dsh-balance-home-'))
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...deepseek, balance_infos: [{ currency: 'CNY', total_balance: '110', granted_balance: '10', topped_up_balance: '100' }] }))
+      .mockResolvedValueOnce(Response.json({ ...deepseek, balance_infos: [{ currency: 'CNY', total_balance: '80', granted_balance: '10', topped_up_balance: '100' }] }))
+    vi.stubGlobal('fetch', fetchImpl)
+    expect((await setup().request()).body.history).toBeUndefined()
+    // A new plugin process should reload the first snapshot from $DSH_HOME.
+    vi.advanceTimersByTime(8 * 60 * 60 * 1000)
+    const restarted = (await setup().request()).body
+    expect(restarted.history).toHaveLength(2)
+    expect(restarted.runway).toEqual([expect.objectContaining({
+      currency: 'CNY',
+      status: 'ok',
+      daysLeft: expect.any(Number),
+    })])
+    expect(restarted.runway[0].daysLeft).toBeCloseTo(80 / (30 / (8 / 24)), 8)
+    expect(restarted.runway[0].currentPeriod).toBe('peak') // 16:00 Beijing, in the 14:00–18:00 window
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 

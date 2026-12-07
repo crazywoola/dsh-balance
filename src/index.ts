@@ -26,6 +26,8 @@ import { UsageReader } from './usage-reader.ts'
 import { ModelQueryError, queryProviderModels } from './models.ts'
 import { BALANCE_ROUTE, MODELS_ROUTE } from './types.ts'
 import { BALANCE_PROVIDERS, findBalanceProvider } from './providers.ts'
+import { estimateRunways, recordBalanceHistory } from './balance-history.ts'
+import { loadBalanceHistoryFile, resolveBalanceHistoryPath, saveBalanceHistoryFile } from './balance-history-store.ts'
 import type {
   BalanceApiResponse,
   BalanceHistoryPoint,
@@ -223,21 +225,6 @@ async function mapWithConcurrency<T, R>(items: readonly T[], concurrency: number
   return result
 }
 
-/** Live balance observations kept per provider for the trend view. */
-const BALANCE_HISTORY_LIMIT = 48
-
-/** Append one live observation and return the oldest-first history for the provider. */
-function recordBalanceHistory(history: Map<string, BalanceHistoryPoint[]>, providerId: string, value: BalanceSuccess): BalanceHistoryPoint[] {
-  const point: BalanceHistoryPoint = {
-    fetchedAt: value.fetchedAt,
-    isAvailable: value.isAvailable,
-    balances: value.balanceInfos.map(info => ({ currency: info.currency, totalBalance: info.totalBalance })),
-  }
-  const points = [...(history.get(providerId) ?? []), point].slice(-BALANCE_HISTORY_LIMIT)
-  history.set(providerId, points)
-  return points
-}
-
 /** Configured thresholds the response breaches; currencies compare case-insensitively. */
 function thresholdBreaches(config: Config, value: BalanceSuccess): BalanceThresholdBreach[] {
   return (config.lowBalance ?? []).flatMap(rule => value.balanceInfos
@@ -245,13 +232,26 @@ function thresholdBreaches(config: Config, value: BalanceSuccess): BalanceThresh
     .map(info => ({ currency: info.currency, totalBalance: info.totalBalance, amount: rule.amount })))
 }
 
-/** Attach the in-process trend and threshold breaches to a live or cached response. */
+/** Attach the persisted trend, runway estimates, and threshold breaches to a live or cached response. */
 function decorateBalance(config: Config, value: BalanceSuccess, history: readonly BalanceHistoryPoint[]): BalanceSuccess {
   const lowBalance = thresholdBreaches(config, value)
+  const runway = history.length >= 2
+    ? estimateRunways(history, value, { peakAware: value.provider === 'deepseek', at: Date.parse(value.fetchedAt) })
+    : []
   return {
     ...value,
     ...(history.length >= 2 ? { history: [...history] } : {}),
+    ...(runway.length > 0 ? { runway } : {}),
     ...(lowBalance.length > 0 ? { lowBalance } : {}),
+  }
+}
+
+function persistBalanceHistory(path: string | undefined, history: Map<string, BalanceHistoryPoint[]>, warn: (message: string) => void): void {
+  if (path === undefined) return
+  try {
+    saveBalanceHistoryFile(path, history)
+  } catch {
+    warn('dsh-balance: failed to persist balance history')
   }
 }
 
@@ -287,7 +287,8 @@ export function apply(ctx: Context, config: Config): void {
   }
   const balanceCache = new Map<string, { expiresAt: number; value: BalanceSuccess }>()
   const modelsCache = new Map<string, { expiresAt: number; value: ModelsSuccess }>()
-  const balanceHistory = new Map<string, BalanceHistoryPoint[]>()
+  const historyPath = resolveBalanceHistoryPath()
+  const balanceHistory = historyPath === undefined ? new Map<string, BalanceHistoryPoint[]>() : loadBalanceHistoryFile(historyPath)
   let cachedUsage: { key: string; expiresAt: number; value: UsageAllSuccess | UsageSessionSuccess } | undefined
   const usageReader = new UsageReader(ctx.sessionPersistence)
 
@@ -344,6 +345,7 @@ export function apply(ctx: Context, config: Config): void {
       }
       balanceCache.set(provider.id, { expiresAt: Date.now() + config.cacheMs, value })
       const history = recordBalanceHistory(balanceHistory, provider.id, value)
+      persistBalanceHistory(historyPath, balanceHistory, message => { ctx.logger.warn(message) })
       sendJson(res, 200, decorateBalance(config, value, history))
     } catch (error) {
       const failure = error instanceof BalanceQueryError
@@ -611,6 +613,14 @@ export function apply(ctx: Context, config: Config): void {
 }
 
 export { BalanceQueryError, parseDeepSeekBalance, parseStepFunBalance, queryDeepSeekBalance, queryStepFunBalance, queryProviderBalance } from './balance.ts'
+export {
+  estimateRunway,
+  estimateRunways,
+  historySeries,
+  recordBalanceHistory,
+  sparklineCoords,
+} from './balance-history.ts'
+export { loadBalanceHistoryFile, parseBalanceHistoryFile, resolveBalanceHistoryPath, saveBalanceHistoryFile } from './balance-history-store.ts'
 export { BALANCE_PROVIDERS, findBalanceProvider } from './providers.ts'
 export type { BalanceProviderId } from './providers.ts'
 export { ModelQueryError, parseModel, parseModels, parseDeepSeekModels, queryDeepSeekModels, queryProviderModels } from './models.ts'
@@ -643,6 +653,8 @@ export { ADVISE_TOOL_DESCRIPTION, ADVISE_TOOL_NAME, createAdviseTool, currentMod
 export type {
   ApiErrorCode,
   BalanceHistoryPoint,
+  BalanceRunway,
+  BalanceRunwayStatus,
   BalancePayload,
   BalanceApiResponse,
   BalanceFailure,

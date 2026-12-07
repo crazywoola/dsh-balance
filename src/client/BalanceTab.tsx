@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import type { BalanceApiResponse, BalanceHistoryPoint, BalanceInfo } from '../types.ts'
+import { historySeries, sparklineCoords } from '../balance-history.ts'
+import type { BalanceApiResponse, BalanceHistoryPoint, BalanceInfo, BalanceRunway } from '../types.ts'
 import { findBalanceProvider } from '../providers.ts'
 import type { BalanceProviderId } from '../providers.ts'
-import { displayAmount } from './format.ts'
+import { displayAmount, formatRunwayPhrase } from './format.ts'
 import { errorLocaleKey } from './locales.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 
@@ -13,27 +14,52 @@ export interface BalanceTabInjected {
 
 export type BalanceTabProps = BalanceTabInjected & PropsLocale<typeof LOCALE_NS> & { provider?: BalanceProviderId }
 
-/** Minimal oldest-to-newest trend line; the current amount stays the readable value. */
-function BalanceSparkline({ values }: { values: number[] }) {
+/** Minimal oldest-to-newest trend line; the current amount stays the readable value. X follows wall-clock time. */
+function BalanceSparkline({ values, label }: { values: { time: number; value: number }[]; label: string }) {
   const width = 100
   const height = 28
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const span = max - min
-  const points = values.map((value, index) => ({
-    x: values.length === 1 ? width : (index / (values.length - 1)) * width,
-    y: span === 0 ? height / 2 : height - 2 - ((value - min) / span) * (height - 4),
-  }))
+  const points = sparklineCoords(values, width, height)
   const last = points.at(-1)!
   return (
-    <svg className="dsh-balance-sparkline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    <svg className="dsh-balance-sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <polyline points={points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ')} />
       <circle cx={last.x.toFixed(2)} cy={last.y.toFixed(2)} r={2} />
     </svg>
   )
 }
 
-function BalanceCard({ info, history, t }: { info: BalanceInfo; history?: BalanceHistoryPoint[] | undefined; t: BalanceTabProps['t'] }) {
+function RunwayCopy({ runway, t }: { runway: BalanceRunway | undefined; t: BalanceTabProps['t'] }) {
+  if (runway === undefined) return null
+  if (runway.status !== 'ok' || runway.daysLeft === undefined) {
+    const key: DshBalanceLocaleKey = runway.status === 'topped-up'
+      ? 'balance.runwayToppedUp'
+      : runway.status === 'no-spend'
+        ? 'balance.runwayNoSpend'
+        : 'balance.runwayNeedDrop'
+    return <p className="dsh-balance-runway" data-runway-status={runway.status}>{t(key)}</p>
+  }
+  const label = formatRunwayPhrase(runway.daysLeft, t)
+  const peak = runway.peakDaysLeft
+  const offPeak = runway.offPeakDaysLeft
+  return (
+    <div className="dsh-balance-runway" data-runway-status="ok" data-runway-period={runway.currentPeriod}>
+      <p>{t('balance.runway', { label })}</p>
+      {peak !== undefined && offPeak !== undefined ? (
+        <p className="dsh-balance-runway-period">{t('balance.runwayPeak', {
+          peak: formatRunwayPhrase(peak, t),
+          offPeak: formatRunwayPhrase(offPeak, t),
+        })}</p>
+      ) : null}
+    </div>
+  )
+}
+
+function BalanceCard({ info, history, runway, t }: {
+  info: BalanceInfo
+  history?: BalanceHistoryPoint[] | undefined
+  runway?: BalanceRunway | undefined
+  t: BalanceTabProps['t']
+}) {
   const available: [DshBalanceLocaleKey, string | undefined][] = [
     ['balance.toppedUp', info.toppedUpBalance],
     ['balance.granted', info.grantedBalance],
@@ -47,18 +73,15 @@ function BalanceCard({ info, history, t }: { info: BalanceInfo; history?: Balanc
     .map(([label, value]) => (
       <div key={label}><dt>{t(label)}</dt><dd>{displayAmount(value!, info.currency, t('locale.tag'))}</dd></div>
     ))
-  const series = (history ?? [])
-    .map(point => point.balances.find(row => row.currency === info.currency))
-    .filter((row): row is { currency: string; totalBalance: string } => row !== undefined)
-    .map(row => Number(row.totalBalance))
-    .filter(value => Number.isFinite(value))
+  const series = historySeries(history ?? [], info.currency)
   return (
     <article className="dsh-balance-card">
       <div className="dsh-balance-card-head">
         <span>{t('balance.availableAmount')}</span><span className="dsh-balance-currency">{info.currency}</span>
       </div>
       <p className="dsh-balance-total">{displayAmount(info.totalBalance, info.currency, t('locale.tag'))}</p>
-      {series.length >= 2 ? <BalanceSparkline values={series} /> : null}
+      {series.length >= 2 ? <BalanceSparkline values={series} label={t('balance.history')} /> : null}
+      <RunwayCopy runway={runway} t={t} />
       {available.some(([, value]) => value !== undefined) ? <dl className="dsh-balance-breakdown">{renderRows(available)}</dl> : null}
       {cumulative.some(([, value]) => value !== undefined) ? (
         <div>
@@ -98,6 +121,11 @@ export function BalanceSection({ loadBalance, t, provider = 'deepseek' }: Balanc
     return () => { active.current?.abort() }
   }, [load])
 
+  const runwayFor = (currency: string): BalanceRunway | undefined => {
+    if (result?.ok !== true) return undefined
+    return result.runway?.find(item => item.currency.toUpperCase() === currency.toUpperCase())
+  }
+
   return (
     <section className="dsh-balance-section" aria-labelledby="dsh-balance-title" aria-busy={loading} data-provider={provider}>
       <div className="dsh-balance-summary">
@@ -135,7 +163,7 @@ export function BalanceSection({ loadBalance, t, provider = 'deepseek' }: Balanc
             </p>
           ) : null}
           {result.balanceInfos.length > 0
-            ? <div className="dsh-balance-grid">{result.balanceInfos.map(info => <BalanceCard key={info.currency} info={info} history={result.history} t={t} />)}</div>
+            ? <div className="dsh-balance-grid">{result.balanceInfos.map(info => <BalanceCard key={info.currency} info={info} history={result.history} runway={runwayFor(info.currency)} t={t} />)}</div>
             : <p className="dsh-balance-status">{t('balance.empty')}</p>}
           <div className="dsh-balance-footer"><p className="dsh-balance-meta">
             {t('meta.updated', { time: new Date(result.fetchedAt).toLocaleString(t('locale.tag')) })}{result.source === 'cache' ? t('meta.cached') : ''}

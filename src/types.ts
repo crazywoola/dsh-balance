@@ -23,12 +23,32 @@ export interface BalancePayload {
   balanceInfos: BalanceInfo[]
 }
 
-/** One in-process balance observation, kept for the trend view. */
+/** One persisted or in-process balance observation, kept for the trend and runway views. */
 export interface BalanceHistoryPoint {
   fetchedAt: string
   isAvailable: boolean | null
   /** Same currency order as balanceInfos; one row per reported currency. */
   balances: { currency: string; totalBalance: string }[]
+}
+
+/** How a runway estimate was produced — or why it could not be. */
+export type BalanceRunwayStatus = 'ok' | 'insufficient' | 'no-spend' | 'topped-up'
+
+/** Days of balance left from recent observed burn, optionally split by DeepSeek period. */
+export interface BalanceRunway {
+  currency: string
+  status: BalanceRunwayStatus
+  /** Wall-clock days left at the recent average burn rate. */
+  daysLeft?: number
+  /** Recent spend per 24 hours, in this currency. */
+  burnPerDay?: number
+  windowStart?: string
+  windowEnd?: string
+  /** Days left if the recent peak-hour hourly rate continued around the clock. */
+  peakDaysLeft?: number
+  /** Days left if the recent off-peak hourly rate continued around the clock. */
+  offPeakDaysLeft?: number
+  currentPeriod?: 'peak' | 'off-peak'
 }
 
 /** A configured low-balance threshold the response fell below. */
@@ -45,8 +65,10 @@ export interface BalanceSuccess extends BalancePayload {
   provider?: string
   fetchedAt: string
   source: 'live' | 'cache'
-  /** Oldest-first in-process observations, once at least two live queries completed. */
+  /** Oldest-first observations (persisted across Host restarts once written). */
   history?: BalanceHistoryPoint[]
+  /** Per-currency runway from `history`; omitted until at least two observations exist. */
+  runway?: BalanceRunway[]
   /** Configured thresholds this response breaches; absent without configuration. */
   lowBalance?: BalanceThresholdBreach[]
 }

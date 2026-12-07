@@ -28,6 +28,12 @@ const loadBalance = async (refresh, signal, provider = 'deepseek') => {
   signal.throwIfAborted()
   if (state === 'missing') return { ok: false, code: 'MISSING_API_KEY', message: '' }
   if (state === 'error') return { ok: false, code: 'UPSTREAM_TIMEOUT', message: '' }
+  const history = [
+    { fetchedAt: new Date(Date.now() - 10 * 86_400_000).toISOString(), isAvailable: true, balances: [{ currency: 'CNY', totalBalance: '210.00' }, { currency: 'USD', totalBalance: '32.00' }] },
+    { fetchedAt: new Date(Date.now() - 8 * 86_400_000).toISOString(), isAvailable: true, balances: [{ currency: 'CNY', totalBalance: '198.40' }, { currency: 'USD', totalBalance: '29.80' }] },
+    { fetchedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), isAvailable: true, balances: [{ currency: 'CNY', totalBalance: '142.00' }, { currency: 'USD', totalBalance: '20.10' }] },
+    { fetchedAt, isAvailable: true, balances: [{ currency: 'CNY', totalBalance: '128.50' }, { currency: 'USD', totalBalance: '18.25' }] },
+  ]
   return {
     ok: true, provider, fetchedAt, source: refresh ? 'live' : 'cache',
     isAvailable: provider === 'stepfun' ? null : true,
@@ -35,6 +41,15 @@ const loadBalance = async (refresh, signal, provider = 'deepseek') => {
     balanceInfos: state === 'empty' ? [] : provider === 'stepfun'
       ? [{ currency: 'CNY', totalBalance: params.get('amount') ?? '256.80', totalCashBalance: '500', totalVoucherBalance: '26' }]
       : [{ currency: 'CNY', totalBalance: '128.50', toppedUpBalance: '120', grantedBalance: '8.50' }, { currency: 'USD', totalBalance: '18.25', toppedUpBalance: '17', grantedBalance: '1.25' }],
+    ...(state === 'empty' ? {} : {
+      history,
+      runway: provider === 'stepfun'
+        ? [{ currency: 'CNY', status: 'no-spend' }]
+        : [
+          { currency: 'CNY', status: 'ok', daysLeft: 15.8, burnPerDay: 8.15, windowStart: history[0].fetchedAt, windowEnd: fetchedAt, peakDaysLeft: 9.2, offPeakDaysLeft: 24.5, currentPeriod: 'peak' },
+          { currency: 'USD', status: 'ok', daysLeft: 13.3, burnPerDay: 1.37, windowStart: history[0].fetchedAt, windowEnd: fetchedAt, peakDaysLeft: 7.8, offPeakDaysLeft: 21.4, currentPeriod: 'peak' },
+        ],
+    }),
   }
 }
 const loadAdvice = async () => {

@@ -401,26 +401,48 @@ it('annotates catalogued model prices and marks unknown ones', async () => {
   expect(json).toContain('Pricing not catalogued')
 })
 
-it('renders the balance trend and low-balance warnings in settings', async () => {
+it('renders the balance trend, a time-spaced sparkline, runway copy, and low-balance warnings in settings', async () => {
+  const now = Date.parse('2026-12-07T08:00:00Z')
   const loadBalance = vi.fn<BalanceTabInjected['loadBalance']>().mockResolvedValue({
     ok: true,
     provider: 'deepseek',
-    fetchedAt: new Date().toISOString(),
+    fetchedAt: new Date(now).toISOString(),
     source: 'live',
     isAvailable: true,
     balanceInfos: [{ currency: 'USD', totalBalance: '3.50' }],
     history: [
-      { fetchedAt: new Date(Date.now() - 7_200_000).toISOString(), isAvailable: true, balances: [{ currency: 'USD', totalBalance: '10.00' }] },
-      { fetchedAt: new Date().toISOString(), isAvailable: true, balances: [{ currency: 'USD', totalBalance: '3.50' }] },
+      { fetchedAt: new Date(now - 10 * 3_600_000).toISOString(), isAvailable: true, balances: [{ currency: 'usd', totalBalance: '10.00' }] },
+      { fetchedAt: new Date(now - 2 * 3_600_000).toISOString(), isAvailable: true, balances: [{ currency: 'USD', totalBalance: '8.00' }] },
+      { fetchedAt: new Date(now).toISOString(), isAvailable: true, balances: [{ currency: 'USD', totalBalance: '3.50' }] },
     ],
+    runway: [{
+      currency: 'USD',
+      status: 'ok',
+      daysLeft: 2.4,
+      burnPerDay: 1.46,
+      windowStart: new Date(now - 10 * 3_600_000).toISOString(),
+      windowEnd: new Date(now).toISOString(),
+      peakDaysLeft: 0.6,
+      offPeakDaysLeft: 4.2,
+      currentPeriod: 'off-peak',
+    }],
     lowBalance: [{ currency: 'USD', totalBalance: '3.50', amount: 5 }],
   })
   let root!: ReactTestRenderer
   await act(async () => { root = create(createElement(BalanceSection, { provider: 'deepseek', loadBalance, t })); roots.push(root) })
   const json = JSON.stringify(root.toJSON())
   expect(json).toContain('dsh-balance-sparkline')
+  expect(json).toContain('Recent balance trend')
+  expect(json).toContain('About 2 days of balance left')
+  expect(json).toContain('At the recent peak-hour rate, about less than a day; off-peak, about 4 days')
   expect(json).toContain('Balance below threshold')
   expect(json).toContain('USD balance $3.50 is below $5.00')
+  const polyline = root.root.findByType('polyline').props.points as string
+  const xs = polyline.split(' ').map(pair => Number(pair.split(',')[0]))
+  expect(xs[0]).toBeCloseTo(0, 5)
+  // 8h then 2h later: the middle point sits at 80% of the window, not halfway.
+  expect(xs[1]).toBeCloseTo(80, 5)
+  expect(xs[2]).toBeCloseTo(100, 5)
 })
 
 it('flags a low balance in the composer dock', async () => {
@@ -431,6 +453,22 @@ it('flags a low balance in the composer dock', async () => {
   await act(async () => { root = create(createElement(BalanceDock, dockProps(selection, loadBalance))); roots.push(root) })
   expect(root.root.findByProps({ className: 'dsh-balance-dock-dot' }).props['data-low']).toBe('true')
   expect(root.root.findByProps({ className: 'dsh-balance-dock' }).props['aria-label']).toContain('Low balance')
+})
+
+it('mentions the runway on the composer dock when an estimate is ready', async () => {
+  const loadBalance = vi.fn<BalanceDockInjected['loadBalance']>().mockResolvedValue({
+    ok: true,
+    fetchedAt: new Date().toISOString(),
+    source: 'live',
+    isAvailable: true,
+    balanceInfos: [{ currency: 'USD', totalBalance: '18.25' }],
+    runway: [{ currency: 'USD', status: 'ok', daysLeft: 13.3, burnPerDay: 1.37 }],
+  })
+  const selection = directory()
+  let root!: ReactTestRenderer
+  await act(async () => { root = create(createElement(BalanceDock, dockProps(selection, loadBalance))); roots.push(root) })
+  expect(root.root.findByProps({ className: 'dsh-balance-dock-value' }).children.join('')).toContain('about 13 days left')
+  expect(root.root.findByProps({ className: 'dsh-balance-dock' }).props['aria-label']).toContain('about 13 days left')
 })
 
 function stubLocalStorage(): Map<string, string> {

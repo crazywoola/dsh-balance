@@ -1,3 +1,5 @@
+import { RUNWAY_MAX_DAYS } from '../balance-history.ts'
+
 export function formatClockTime(date: Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date)
 }
@@ -38,4 +40,24 @@ export function displayRate(value: number, currency: string, locale: string): st
   } catch {
     return `${value} ${currency}`
   }
+}
+
+export type RunwayLabelKind = 'exact' | 'lessThanOne' | 'plus'
+
+/** Break a day count into a locale-ready kind and digit string. */
+export function runwayLabelParts(days: number): { kind: RunwayLabelKind; days: string } {
+  if (!(days >= 1)) return { kind: 'lessThanOne', days: '1' }
+  if (days >= RUNWAY_MAX_DAYS) return { kind: 'plus', days: String(RUNWAY_MAX_DAYS) }
+  return { kind: 'exact', days: String(Math.max(1, Math.round(days))) }
+}
+
+/** Translate a runway length with the shared day phrases. */
+export function formatRunwayPhrase(
+  days: number,
+  t: (key: 'balance.days' | 'balance.daysLessThanOne' | 'balance.daysPlus', values?: { days: string }) => string,
+): string {
+  const parts = runwayLabelParts(days)
+  if (parts.kind === 'lessThanOne') return t('balance.daysLessThanOne')
+  if (parts.kind === 'plus') return t('balance.daysPlus', { days: parts.days })
+  return t('balance.days', { days: parts.days })
 }
