@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
+  SearchFeeSummary,
   UsageApiResponse,
   UsageRequestRecord,
   UsageSessionSuccess,
@@ -268,7 +269,22 @@ function SummaryCards({ summary, t, comparison, showProjection = true, usdToCny 
         <strong>{formatTokens(summary.totals.unpricedRequests, t('locale.tag'))}</strong>
         <small>{t('billing.unpricedHint')}</small>
       </article>
+      <SearchFetchLine fees={summary.totals.searchFees} t={t} locale={locale} />
     </div>
+  )
+}
+
+/** Hidden when the range has no web_search / web_fetch calls, including a $0 empty state. */
+export function SearchFetchLine({ fees, t, locale }: { fees?: SearchFeeSummary | undefined; t: BillingOverviewProps['t']; locale: string }) {
+  if (fees === undefined || fees.totalCalls === 0) return null
+  const cost = displayAmount(String(fees.costUsd), 'USD', locale)
+  const onlyFree = fees.billedCalls === 0 && fees.freeCalls > 0
+  return (
+    <article className="dsh-billing-card dsh-billing-search-fees" data-search-fees={onlyFree ? 'free' : 'billed'}>
+      <span>{t('billing.searchFetch')}</span>
+      <strong>{t('billing.searchFetchCounts', { billed: fees.billedCalls, free: fees.freeCalls, total: fees.totalCalls, cost })}</strong>
+      {onlyFree ? <small>{t('billing.searchFetchFreeNote')}</small> : null}
+    </article>
   )
 }
 
@@ -498,6 +514,15 @@ function SessionDetails({ result, t, usdToCny = null }: { result: UsageSessionSu
   </DetailPanel>
 }
 
+function requestCostLabel(request: UsageRequestRecord, locale: string, t: BillingOverviewProps['t']): string {
+  if (request.billingStatus === 'free') return t('billing.free' as DshBalanceLocaleKey)
+  const parts: string[] = []
+  if (request.costUsd !== null) parts.push(amount(request.costUsd, 'USD', locale))
+  if (request.costCny !== undefined) parts.push(amount(request.costCny, 'CNY', locale))
+  if (parts.length === 0) return request.billingStatus === 'unpriced' ? t('billing.notPriced') : amount(null, 'USD', locale)
+  return parts.join(' · ')
+}
+
 export function RequestRows({ requests, markers, t }: { requests: readonly UsageRequestRecord[]; markers: ReadonlyMap<number, TurnMarker>; t: BillingOverviewProps['t'] }) {
   const locale = t('locale.tag')
   return (
@@ -508,11 +533,18 @@ export function RequestRows({ requests, markers, t }: { requests: readonly Usage
             <div className="dsh-billing-request-meta"><span>{new Date(request.time).toLocaleString(locale)}</span><span className="dsh-billing-provider-tag">{request.provider ?? '?'}</span></div>
             <code className="dsh-billing-name" title={`${request.provider ?? '?'} / ${request.model ?? t('billing.unknownModel')}`}>{request.model ?? t('billing.unknownModel')}</code>
             {markers.has(request.seq) ? <span className="dsh-billing-marker" data-turn-marker={markers.get(request.seq)} title={t(`billing.marker.${markers.get(request.seq)}.hint` as DshBalanceLocaleKey)}>{t(`billing.marker.${markers.get(request.seq)}` as DshBalanceLocaleKey)}</span> : null}
+            {request.searchFees !== undefined && request.searchFees.totalCalls > 0 ? (
+              <span
+                className="dsh-billing-marker"
+                data-search-fee={request.searchFees.billedCalls > 0 ? 'billed' : 'free'}
+                title={t(request.searchFees.billedCalls > 0 ? 'billing.marker.searchBilled.hint' : 'billing.marker.searchFree.hint')}
+              >{t(request.searchFees.billedCalls > 0 ? 'billing.marker.searchBilled' : 'billing.marker.searchFree')}</span>
+            ) : null}
             {request.unknownReason !== undefined ? <small className="dsh-balance-secondary">{t(`billing.reason.${request.unknownReason}` as DshBalanceLocaleKey)}</small> : null}
           </div>
           <div>
             <TotalsCaption totals={request} t={t} />
-            <strong>{request.billingStatus === 'free' ? t('billing.free' as DshBalanceLocaleKey) : request.billingStatus === 'unpriced' ? t('billing.notPriced') : request.costCny !== undefined ? amount(request.costCny, 'CNY', locale) : amount(request.costUsd, 'USD', locale)}</strong>
+            <strong>{requestCostLabel(request, locale, t)}</strong>
           </div>
         </article>
       ))}

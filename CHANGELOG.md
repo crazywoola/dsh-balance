@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-07
+
+### Added
+- [Feature] Search and Fetch per-call fees. Successful DeepSeek Search/Fetch API calls in the session log are billed at the official USD $0.75 per 1,000 rate ($0.00075 each) and added to request `costUsd`, usage totals, session spend / soft budget, CSV/JSON exports, and next-turn estimates. Official CNY 5 per 1,000 is documented but not mixed into the same total, so a configured `usdToCny` does not double-count. A call is billed only on HTTP 200 with a result (non-empty search sources, or a fetch with status 200 and page content); errors, empty searches and 404s are free. After 2026-11-18 12:00 Beijing time, server-side search and web fetch triggered when calling the model are free per call (billed as tokens only); direct Search/Fetch API calls remain billed. Before 2026-11-01 00:00 Beijing time, Harness tool calls were free; between those instants even server-side calls were billed when successful. When the log does not record a Web search provider, DeepSeek-routed models after the 2026-11-18 cutoff default to server-side search, and other models default to the Search API. Continue and wait-for-off-peak estimates include the sample median per-turn tool fee (no peak multiplier); `/compact` and a fresh session omit it unless a later turn would clearly still make such calls.
+
+### Changed
+- [UX] The usage summary and session drill-down show a Search & Fetch line (billed / free / total calls and cost) only when the range has such calls, plus a short note when every call was free server-side (billed as tokens, not per call). Request rows mark turns that used `web_search` / `web_fetch` (billed vs free). The advisor card and composer dock show a compact cost line or the tokens-only note. zh, zh-TW and en stay in sync.
+- [Stability] `pnpm check-prices` also asserts official Search/Fetch rates ($0.75 and CNY 5 per 1,000) from the DeepSeek pricing pages.
+
+### Fixed
+- [Bugfix] A USD `sessionBudget` ignored already-priced CNY spend even when `usdToCny` was configured, so mixed-currency sessions under-reported spend and could stay `ok` when they were near or over the limit. CNY spend is now converted with the same fixed rate used in the other direction (regression test added). Request rows that have both USD and CNY amounts (for example a StepFun turn with a Search API fee) now show both, instead of only the CNY token cost.
+
 ## [0.25.0] - 2026-12-07
 
 ### Added

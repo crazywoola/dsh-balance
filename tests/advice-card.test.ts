@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AdviceCard, adviceMissingHintKey, budgetAlertOf, formatCostParts } from '../src/client/AdviceCard.tsx'
+import { AdviceCard, adviceMissingHintKey, budgetAlertOf, formatCostParts, SearchFeesNote } from '../src/client/AdviceCard.tsx'
 import { overrideTemplate, PricingCoverage, PricingGaps } from '../src/client/BillingTab.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
@@ -386,5 +386,39 @@ describe('advisor tool hint', () => {
     expect(JSON.stringify(card.toJSON())).toContain('dsh_balance_advise')
     card.unmount()
     dock.unmount()
+  })
+})
+
+describe('Search and Fetch advisor line', () => {
+  it.each([
+    ['en', en],
+    ['zh', zh],
+    ['zh-TW', zhTW],
+  ] as const)('renders the cost line and the free-as-tokens note in %s', (_locale, dict) => {
+    const translate = (key: string, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce(
+      (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), (dict as Record<string, string>)[key] ?? key,
+    )
+    const billed = create(createElement(SearchFeesNote, {
+      fees: { billedCalls: 1, freeCalls: 2, unknownCalls: 0, totalCalls: 3, costUsd: 0.00075 },
+      t: translate as never,
+      locale: dict['locale.tag'],
+    }))
+    const billedPrefix = (dict['advice.searchFetch'] ?? 'Search').split('{')[0]?.trim() || 'Search'
+    expect(JSON.stringify(billed.toJSON())).toContain(billedPrefix)
+    expect(JSON.stringify(billed.toJSON())).not.toContain(dict['advice.searchFetchFreeNote'])
+    billed.unmount()
+    const free = create(createElement(SearchFeesNote, {
+      fees: { billedCalls: 0, freeCalls: 2, unknownCalls: 0, totalCalls: 2, costUsd: 0 },
+      t: translate as never,
+      locale: dict['locale.tag'],
+    }))
+    expect(JSON.stringify(free.toJSON())).toContain(dict['advice.searchFetchFreeNote'])
+    free.unmount()
+    const hidden = create(createElement(SearchFeesNote, {
+      t: translate as never,
+      locale: dict['locale.tag'],
+    }))
+    expect(hidden.toJSON()).toBeNull()
+    hidden.unmount()
   })
 })

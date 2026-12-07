@@ -132,7 +132,7 @@ describe('markers and back-test rendering', () => {
 
   it('keeps zh, zh-TW and en copy in sync for the new keys', () => {
     const keys = Object.keys(en).filter(key => key.startsWith('advice.backtest') || key.startsWith('billing.marker'))
-    expect(keys.length).toBe(13)
+    expect(keys.length).toBe(17)
     for (const key of keys) {
       expect(zh, key).toHaveProperty([key])
       expect(zhTW, key).toHaveProperty([key])

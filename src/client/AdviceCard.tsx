@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AdviceApiResponse, AdviceBacktest, AdviceBudget, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
+import type { SearchFeeSummary } from '../search-fees.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -146,6 +147,18 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
     : <PanelAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} loading={loading} onRefresh={onRefresh} />
 }
 
+
+/** Short Search/Fetch activity line; hidden when the session has no such calls. */
+export function SearchFeesNote({ fees, t, locale, compact = false }: { fees?: SearchFeeSummary | undefined; t: AdviceCardProps['t']; locale: string; compact?: boolean }) {
+  if (fees === undefined || fees.totalCalls === 0) return null
+  const onlyFree = fees.billedCalls === 0 && fees.freeCalls > 0
+  const cost = displayAmount(String(fees.costUsd), 'USD', locale)
+  const text = onlyFree
+    ? t('advice.searchFetchFreeNote')
+    : t('advice.searchFetch', { billed: fees.billedCalls, free: fees.freeCalls, total: fees.totalCalls, cost })
+  return <p className={compact ? 'dsh-advice-note dsh-advice-search-fees' : 'dsh-advice-meta dsh-advice-search-fees'}>{text}</p>
+}
+
 function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
   advice: AdviceSuccess
   t: AdviceCardProps['t']
@@ -178,6 +191,7 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         </span>
       ))}
       {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
+      <SearchFeesNote compact fees={advice.searchFees} t={t} locale={locale} />
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
       <div className="dsh-advice-note dsh-advice-tool-hint">{t('advice.toolHint')}</div>
     </div>
@@ -300,6 +314,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       </p>
       {advice.backtest === undefined ? null : <BacktestLine backtest={advice.backtest} t={t} />}
       {advice.budget === undefined ? null : <BudgetLine budget={advice.budget} t={t} locale={locale} />}
+      <SearchFeesNote fees={advice.searchFees} t={t} locale={locale} />
       {advice.tokenShape === null ? null : (
         <p className="dsh-advice-meta">{t('advice.shape', {
           input: displayTokens(advice.tokenShape.inputTokens, locale),

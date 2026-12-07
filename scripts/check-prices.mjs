@@ -159,6 +159,32 @@ export function parseDeepSeekPricingPage(html) {
   return result
 }
 
+
+export function parseDeepSeekSearchFetchPricing(html) {
+  const tables = parseHtmlTables(html)
+  const table = tables.find(rows => {
+    const blob = rows.map(row => row.join(' ')).join(' ')
+    return /search\s*api/i.test(blob) && /fetch\s*api/i.test(blob)
+  })
+  if (table === undefined) throw new Error('DeepSeek Search & Fetch pricing table not found')
+  const rates = {}
+  for (const row of table) {
+    const blob = row.join(' ')
+    const money = row.map(cell => parseMoney(cell)).find(item => item && item.value !== undefined)
+    if (money === undefined || money.value === undefined) continue
+    if (/search\s*api/i.test(blob)) rates.search = money
+    else if (/fetch\s*api/i.test(blob)) rates.fetch = money
+  }
+  if (rates.search === undefined || rates.fetch === undefined) {
+    throw new Error('DeepSeek Search & Fetch rates not found in the pricing table')
+  }
+  return {
+    currency: rates.search.currency ?? rates.fetch.currency,
+    search: rates.search.value,
+    fetch: rates.fetch.value,
+  }
+}
+
 export function parseStepFunTextPricingTable(html) {
   const tables = parseHtmlTables(html)
   const table = tables.find(rows => {
@@ -255,6 +281,20 @@ function approxEqual(a, b) {
   if (typeof a !== 'number' || typeof b !== 'number') return false
   return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < RATE_EPS
 }
+
+function searchFetchEqual(expected, official) {
+  return official !== undefined
+    && approxEqual(expected.search, official.search)
+    && approxEqual(expected.fetch, official.fetch)
+}
+
+function diffSearchFetch(expected, official, currency) {
+  const want = currency === 'USD' ? expected.deepseekSearchFetchUsd : expected.deepseekSearchFetchCny
+  if (want === undefined || official === undefined) return []
+  if (searchFetchEqual(want, official)) return []
+  return [finding('rate_mismatch', 'deepseek', 'search-fetch-api', 'Official Search/Fetch per-1,000 rates differ.', { expected: want, official: { search: official.search, fetch: official.fetch } })]
+}
+
 
 function ratesEqual(a, b, keys) {
   return keys.every(key => approxEqual(a?.[key], b?.[key]))
@@ -390,6 +430,8 @@ export function diffOfficialCatalog(expected, live) {
   if (live.errors?.length) errors.push(...live.errors)
 
   if (live.deepseekUsd !== undefined) findings.push(...diffDeepSeek(expected, live.deepseekUsd))
+  if (live.deepseekSearchFetchUsd !== undefined) findings.push(...diffSearchFetch(expected, live.deepseekSearchFetchUsd, 'USD'))
+  if (live.deepseekSearchFetchCny !== undefined) findings.push(...diffSearchFetch(expected, live.deepseekSearchFetchCny, 'CNY'))
   if (live.stepfunCny !== undefined) findings.push(...diffStepFun(expected, live.stepfunCny))
   if (live.tokener !== undefined) {
     const tokener = diffTokener(expected, live.tokener)
@@ -449,7 +491,7 @@ export function formatReport(result) {
     }
   }
   if (result.status === 'ok' || result.status === 'hash-only') {
-    lines.push('', 'Built-in DeepSeek USD, StepFun CNY and Tokener catalog tables match the official sources.')
+    lines.push('', 'Built-in DeepSeek USD, StepFun CNY, Search/Fetch per-call rates and Tokener catalog tables match the official sources.')
   }
   return lines.join('\n') + '\n'
 }
@@ -531,10 +573,17 @@ export async function collectLiveCatalog(options, fetchers = { readSource }) {
   ]
   const results = await Promise.allSettled(jobs.map(async ([key, filename, url, parse]) => {
     const body = await fetchers.readSource(key, filename, url, options)
-    return { key, value: parse(body) }
+    const value = parse(body)
+    const extra = {}
+    if (key === 'deepseekUsd') extra.deepseekSearchFetchUsd = parseDeepSeekSearchFetchPricing(body)
+    if (key === 'deepseekCny') extra.deepseekSearchFetchCny = parseDeepSeekSearchFetchPricing(body)
+    return { key, value, extra }
   }))
   for (const result of results) {
-    if (result.status === 'fulfilled') live[result.value.key] = result.value.value
+    if (result.status === 'fulfilled') {
+      live[result.value.key] = result.value.value
+      Object.assign(live, result.value.extra)
+    }
     else errors.push({ message: result.reason?.message ?? String(result.reason) })
   }
   return live

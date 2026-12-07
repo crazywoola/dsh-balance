@@ -25,7 +25,7 @@ export interface AdviceBudget {
   /** spent / limit, may exceed 1. */
   usedShare: number
   level: BudgetLevel
-  /** True when part of the spend could not be expressed in the budget currency (CNY budget, USD spend, no `usdToCny`). */
+  /** True when part of the spend could not be expressed in the budget currency (foreign-currency spend and no `usdToCny`). */
   spentPartial: boolean
   /** Steps whose estimate still fits into the remaining budget, cheapest first. */
   stepsWithinBudget: AdviceStep[]
@@ -59,12 +59,24 @@ export function sessionSpend(records: readonly UsageRequestRecord[], currency: B
   let spent = 0
   let partial = false
   for (const record of records) {
+    if (record.billingStatus === 'unpriced') {
+      const searchUsd = record.searchFees?.costUsd ?? 0
+      if (searchUsd > 0) {
+        if (currency === 'USD') spent += searchUsd
+        else if (usdToCny === undefined) partial = true
+        else spent += searchUsd * usdToCny
+      }
+      continue
+    }
     if (record.billingStatus !== 'priced') continue
     const usd = record.costUsd ?? 0
     const cny = record.costCny ?? 0
     if (currency === 'USD') {
       spent += usd
-      if (cny > 0) partial = true
+      if (cny > 0) {
+        if (usdToCny === undefined) partial = true
+        else spent += cny / usdToCny
+      }
     } else {
       spent += cny
       if (usd > 0) {

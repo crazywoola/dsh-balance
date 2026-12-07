@@ -1,6 +1,10 @@
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { findBalanceProvider } from './providers.ts'
 import { FLASH_CURRENT_EFFECTIVE_FROM, isPeakHour, PEAK_EFFECTIVE_FROM } from './pricing.ts'
+import { attachSearchFeesToRecords, extractSearchFees, mergeSearchFeeSummaries, type SearchFeeSummary } from './search-fees.ts'
+
+export type { SearchFeeCall, SearchFeeReason, SearchFeeStatus, SearchFeeSummary, WebToolKind } from './search-fees.ts'
+export { SEARCH_FETCH_CNY_PER_THOUSAND, SEARCH_FETCH_USD_PER_CALL, SEARCH_FETCH_USD_PER_THOUSAND } from './search-fees.ts'
 import {
   TOKENER_ARCHIVED_EFFECTIVE_FROM,
   TOKENER_ARCHIVED_PRICES,
@@ -296,6 +300,8 @@ export interface UsageRequestRecord {
   costCny?: number
   pricingVersion?: string
   unknownReason?: BillingUnknownReason
+  /** Search/Fetch per-call fees for this request; omitted when the turn had no such calls, or on older cached records. */
+  searchFees?: SearchFeeSummary
 }
 
 export interface UsageTotals {
@@ -313,6 +319,8 @@ export interface UsageTotals {
   cnyPricedRequests: number
   /** True only when every priced USD request is included in costCny. */
   hasCompleteCnyTotal: boolean
+  /** Search/Fetch call counts and USD fees in this aggregate; omitted when there were no such calls. */
+  searchFees?: SearchFeeSummary
 }
 
 export interface UsageProviderAggregate extends UsageTotals {
@@ -443,6 +451,7 @@ interface MutableTotals {
   costUsd: number
   nativeCostCny: number
   cnyPricedRequests: number
+  searchFees?: SearchFeeSummary
 }
 
 interface SessionRecords {
@@ -468,7 +477,15 @@ function emptyTotals(): MutableTotals {
 
 function addTotals(target: MutableTotals, record: UsageRequestRecord): void {
   target.requests += 1
-  if (record.billingStatus === 'unpriced') target.unpricedRequests += 1
+  if (record.searchFees !== undefined && record.searchFees.totalCalls > 0) {
+    const merged = mergeSearchFeeSummaries([target.searchFees, withoutCallRows(record.searchFees)])
+    if (merged !== undefined) target.searchFees = merged
+  }
+  if (record.billingStatus === 'unpriced') {
+    target.unpricedRequests += 1
+    // Token cost stays unpriced, but a known Search/Fetch fee still belongs in the USD total.
+    target.costUsd += record.searchFees?.costUsd ?? 0
+  }
   else if (record.billingStatus === 'free') target.freeRequests += 1
   else {
     target.pricedRequests += 1
@@ -487,12 +504,26 @@ function addTotals(target: MutableTotals, record: UsageRequestRecord): void {
 function toTotals(value: MutableTotals, usdToCny: number | null): UsageTotals {
   const costUsd = roundMoney(value.costUsd)
   const nativeCostCny = roundMoney(value.nativeCostCny)
+  const { searchFees: rawSearchFees, ...rest } = value
+  const searchFees = rawSearchFees !== undefined && rawSearchFees.totalCalls > 0 ? withoutCallRows(rawSearchFees) : undefined
   return {
-    ...value,
+    ...rest,
     costUsd,
     nativeCostCny,
     costCny: usdToCny === null && value.cnyPricedRequests === 0 ? null : roundMoney(nativeCostCny + costUsd * (usdToCny ?? 0)),
     hasCompleteCnyTotal: usdToCny !== null || costUsd === 0,
+    ...(searchFees === undefined ? {} : { searchFees }),
+  }
+}
+
+function withoutCallRows(summary: SearchFeeSummary): SearchFeeSummary {
+  return {
+    billedCalls: summary.billedCalls,
+    freeCalls: summary.freeCalls,
+    unknownCalls: summary.unknownCalls,
+    totalCalls: summary.totalCalls,
+    costUsd: summary.costUsd,
+    ...(summary.assumedDefault ? { assumedDefault: true } : {}),
   }
 }
 
@@ -725,6 +756,8 @@ export function extractSessionUsage(
       replacement = { key, index: records.length - 1 }
     }
   }
+
+  attachSearchFeesToRecords(records, extractSearchFees(events, inheritedEventCount))
 
   const dates = dateFormatter(options.timeZone)
   return records.filter(record =>
