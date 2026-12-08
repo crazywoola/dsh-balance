@@ -37,7 +37,7 @@ interface CatalogModel {
 }
 
 const catalog = JSON.parse(
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/tokener-public-catalog-2026-12-05.json'), 'utf8'),
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/tokener-public-catalog-2026-12-08.json'), 'utf8'),
 ) as { schemaVersion: number; catalogRevision: string; models: CatalogModel[] }
 
 function usd(value: string | null | undefined): number | null {
@@ -45,9 +45,9 @@ function usd(value: string | null | undefined): number | null {
 }
 
 describe('Tokener public catalog snapshot', () => {
-  it('matches the checked-in 2026-12-05 official catalog, including tiers and off-peak rates', () => {
+  it('matches the checked-in 2026-12-08 official catalog, including tiers and off-peak rates', () => {
     expect(catalog.schemaVersion).toBe(1)
-    expect(catalog.catalogRevision).toBe('sha256:ea293fd10e7c09510387daadae920f07fdeefb995c60f1e77639646f6405f61a')
+    expect(catalog.catalogRevision).toBe('sha256:da605a120418a223b94b167ef09c4302621b5162a21b72665c92749289a15ab2')
     expect(Object.keys(TOKENER_CURRENT_PRICES).sort()).toEqual(catalog.models.map(model => model.id).sort())
 
     for (const model of catalog.models) {

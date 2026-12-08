@@ -700,3 +700,37 @@ describe('provider aliases and 2026-12-05 catalog additions', () => {
     expect(summary.pricingCoverage?.some(item => item.provider === 'tokner' || item.provider === 'deepseek-account')).toBe(false)
   })
 })
+
+describe('effective price ordering by instant', () => {
+  const base = {
+    provider: 'deepseek', model: 'offset-model', pricingVersion: 'pricing-override',
+    cacheMissUsdPerMillion: 1, cacheHitUsdPerMillion: 1, outputUsdPerMillion: 1,
+  }
+  // 2026-01-02T00:00+14:00 = 2026-01-01T10:00Z (older); 2026-01-01T23:00-12:00 = 2026-01-02T11:00Z (newer).
+  const older = { ...base, effectiveFrom: '2026-01-02T00:00:00+14:00', outputUsdPerMillion: 5 }
+  const newer = { ...base, effectiveFrom: '2026-01-01T23:00:00-12:00', outputUsdPerMillion: 9 }
+  const at = Date.parse('2026-03-01T00:00:00Z')
+
+  it('picks the latest effective override by instant, not by ISO text', () => {
+    expect(resolveBillingPrice('deepseek', 'offset-model', at, [older, newer])).toMatchObject({ outputUsdPerMillion: 9 })
+    expect(resolveBillingPrice('deepseek', 'offset-model', at, [newer, older])).toMatchObject({ outputUsdPerMillion: 9 })
+    const between = Date.parse('2026-01-02T00:00:00Z')
+    expect(resolveBillingPrice('deepseek', 'offset-model', between, [older, newer])).toMatchObject({ outputUsdPerMillion: 5 })
+  })
+
+  it('lists the latest effective row per model by instant in effectivePrices', () => {
+    const rows = effectivePrices('deepseek', [older, newer]).filter(price => price.model === 'offset-model')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ outputUsdPerMillion: 9 })
+  })
+})
+
+describe('Tokener models that left the public catalog', () => {
+  it('keeps the last verified minimax-m4 rates after it left the 2026-12-08 public catalog', () => {
+    const price = resolveBillingPrice('tokener', 'minimax-m4', Date.parse('2026-12-08T00:00:00Z'))
+    expect(price).toMatchObject({
+      pricingVersion: 'tokener-reference-2026-12-05',
+      cacheMissUsdPerMillion: 0.8, cacheHitUsdPerMillion: 0.05, outputUsdPerMillion: 3.1,
+    })
+  })
+})

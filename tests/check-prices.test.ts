@@ -113,7 +113,7 @@ describe('catalog diff', () => {
   const expected = officialCatalogExpectations()
 
   function matchingLive(overrides: Record<string, unknown> = {}) {
-    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8'))
+    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8'))
     return {
       deepseekUsd: parseDeepSeekPricingPage(readPricing('deepseek-en.html')),
       deepseekCny: parseDeepSeekPricingPage(readPricing('deepseek-zh.html')),
@@ -132,7 +132,7 @@ describe('catalog diff', () => {
   })
 
   it('treats a Tokener catalogRevision-only change as a non-failing notice', () => {
-    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8'))
+    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8'))
     tokener.catalogRevision = 'sha256:89fc2c07a2083968b3c4d3af58ae0ebfae912cae7932e3873d647ec635211c61'
     const result = diffOfficialCatalog(expected, matchingLive({ tokener }))
     expect(result.status).toBe('hash-only')
@@ -171,7 +171,7 @@ describe('catalog diff', () => {
   })
 
   it('reports a Tokener context-tier or off-peak window change', () => {
-    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8'))
+    const tokener = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8'))
     const haiku = tokener.models['claude-haiku-5-5']
     const tier = haiku?.contextPriceTiers?.[0]
     if (tier === undefined) throw new Error('missing haiku tier')
@@ -179,14 +179,14 @@ describe('catalog diff', () => {
     const tiers = diffOfficialCatalog(expected, matchingLive({ tokener }))
     expect(tiers.findings.some(item => item.kind === 'tier_mismatch' && item.model === 'claude-haiku-5-5')).toBe(true)
 
-    const windowed = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8'))
+    const windowed = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8'))
     const flashWindow = windowed.models['deepseek-flash']?.offPeakWindow
     if (flashWindow === undefined) throw new Error('missing flash window')
     flashWindow.validThrough = '2026-12-31'
     const windows = diffOfficialCatalog(expected, matchingLive({ tokener: windowed }))
     expect(windows.findings.some(item => item.kind === 'window_mismatch' && item.model === 'deepseek-flash')).toBe(true)
 
-    const holidays = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8'))
+    const holidays = parseTokenerCatalog(readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8'))
     const holidayWindow = holidays.models['deepseek-flash']?.offPeakWindow
     if (holidayWindow === undefined) throw new Error('missing holiday window')
     holidayWindow.holidays = holidayWindow.holidays.filter(day => day !== '2027-10-07')
@@ -198,7 +198,7 @@ describe('catalog diff', () => {
 describe('check-prices CLI', () => {
   it('exits 0 on matching fixtures and 1 when StepFun lists an untracked model', () => {
     const expected = officialCatalogExpectations()
-    const tokener = readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-05.json'), 'utf8')
+    const tokener = readFileSync(join(fixtureDir, 'tokener-public-catalog-2026-12-08.json'), 'utf8')
     const script = fileURLToPath(new URL('../scripts/check-prices.mjs', import.meta.url))
 
     const okDir = mkdtempSync(join(tmpdir(), 'dsh-balance-prices-ok-'))

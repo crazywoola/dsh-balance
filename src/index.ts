@@ -45,10 +45,15 @@ import type {
 } from './billing.ts'
 
 export const name = 'dsh-balance'
+
+/** Accepted range of a USD→CNY rate, in plugin config and in the advice `usdToCny` query. */
+const USD_TO_CNY_MIN = 0.000001
+const USD_TO_CNY_MAX = 1_000_000
 // Cordis 4.1 treats every `inject` key as required (the fiber stays inactive
 // until all are present). `tools` is therefore not declared here: the plugin
-// still loads in profiles without the tools service, and the tool is registered
-// only when `ctx.tools` is already available.
+// still loads in profiles without the tools service. The agent tool is
+// registered through a child `ctx.inject(['tools'])` scope, which also covers a
+// tools service that appears after this plugin starts.
 export const inject = ['webServer', 'credentials', 'sessionPersistence']
 
 export interface ProviderConfig {
@@ -86,7 +91,7 @@ export const Config: z<Config> = z.object({
   timeoutMs: z.number().step(1).min(1).max(60_000).default(10_000),
   cacheMs: z.number().step(1).min(0).max(300_000).default(30_000),
   allowRemote: z.boolean().default(false),
-  usdToCny: z.number().min(0.000001).max(1_000_000).required(false),
+  usdToCny: z.number().min(USD_TO_CNY_MIN).max(USD_TO_CNY_MAX).required(false),
   lowBalance: z.array(z.object({
     currency: z.string().required(),
     amount: z.number().min(0).required(),
@@ -189,7 +194,7 @@ function parseUsageQuery(requestUrl: URL): UsageQuery | UsageFailure {
 }
 
 
-function parseAdviceQuery(requestUrl: URL): { sessionId: string; current?: { provider: string; model: string }; compare: { provider: string; model: string }[]; refresh: boolean } | UsageFailure {
+function parseAdviceQuery(requestUrl: URL): { sessionId: string; current?: { provider: string; model: string }; compare: { provider: string; model: string }[]; refresh: boolean; usdToCny?: number } | UsageFailure {
   const sessionId = (requestUrl.searchParams.get('session') ?? requestUrl.searchParams.get('sessionId') ?? '').trim()
   if (sessionId.length === 0) return usageFailure('INVALID_REQUEST', 'advice 需要 session 或 sessionId')
 
@@ -210,11 +215,22 @@ function parseAdviceQuery(requestUrl: URL): { sessionId: string; current?: { pro
     compare.push({ provider: compareProvider, model: compareModel })
   }
 
+  const rawRate = requestUrl.searchParams.get('usdToCny')
+  let usdToCny: number | undefined
+  if (rawRate !== null && rawRate.trim() !== '') {
+    const parsed = Number(rawRate)
+    if (!Number.isFinite(parsed) || parsed < USD_TO_CNY_MIN || parsed > USD_TO_CNY_MAX) {
+      return usageFailure('INVALID_REQUEST', `usdToCny 需为 ${USD_TO_CNY_MIN} 到 ${USD_TO_CNY_MAX} 之间的数字`)
+    }
+    usdToCny = parsed
+  }
+
   return {
     sessionId,
     ...(current === undefined ? {} : { current }),
     compare,
     refresh: requestUrl.searchParams.get('refresh') === '1',
+    ...(usdToCny === undefined ? {} : { usdToCny }),
   }
 }
 
@@ -563,7 +579,11 @@ export function apply(ctx: Context, config: Config): void {
       return
     }
 
-    const usdToCny = normalizeUsdToCny(config.usdToCny)
+    // The plugin setting wins; a browser display rate sent as ?usdToCny= only
+    // applies when no usdToCny is configured, and only to this response.
+    const configuredRate = normalizeUsdToCny(config.usdToCny)
+    const usdToCny = configuredRate ?? parsedQuery.usdToCny
+    const usdToCnySource = configuredRate !== undefined ? 'config' as const : parsedQuery.usdToCny !== undefined ? 'request' as const : undefined
     const value = await buildAdviceForSession({
       sessionId: parsedQuery.sessionId,
       usageReader,
@@ -571,6 +591,7 @@ export function apply(ctx: Context, config: Config): void {
       listConfiguredProviders,
       pricingOverrides,
       ...(usdToCny === undefined ? {} : { usdToCny }),
+      ...(usdToCnySource === undefined ? {} : { usdToCnySource }),
       ...(sessionBudget === undefined ? {} : { sessionBudget }),
       ...(dailyBudget === undefined ? {} : { dailyBudget }),
       ...(parsedQuery.current === undefined ? {} : { current: parsedQuery.current }),
@@ -603,10 +624,15 @@ export function apply(ctx: Context, config: Config): void {
     `dsh-balance: ${ADVICE_ROUTE}`,
   )
 
-  const tools = (ctx as Context & { tools?: ToolsRegistry }).tools
-  if (tools !== undefined && typeof tools.register === 'function') {
+  // `tools` is optional and may be provided after this plugin starts (Cordis
+  // loads sibling plugins concurrently). `ctx.inject` runs the callback once
+  // the tools service is active, unloads it when the service goes away, and
+  // runs it again if the service comes back, so the tool follows the service.
+  const registerTool = (toolsCtx: Context): void => {
+    const tools = (toolsCtx as Context & { tools?: ToolsRegistry }).tools
+    if (tools === undefined || typeof tools.register !== 'function') return
     const usdToCny = normalizeUsdToCny(config.usdToCny)
-    ctx.effect(
+    toolsCtx.effect(
       () => registerAdviseTool(tools, {
         usageReader,
         listSnapshots: () => ctx.sessionPersistence.list(),
@@ -614,11 +640,17 @@ export function apply(ctx: Context, config: Config): void {
         pricingOverrides,
         ...(usdToCny === undefined ? {} : { usdToCny }),
         ...(sessionBudget === undefined ? {} : { sessionBudget }),
-      ...(dailyBudget === undefined ? {} : { dailyBudget }),
+        ...(dailyBudget === undefined ? {} : { dailyBudget }),
         onError: error => { ctx.logger.warn(error) },
       }),
       'dsh-balance: dsh_balance_advise',
     )
+  }
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['tools'], registerTool)
+  } else {
+    // Hosts (or test doubles) without `ctx.inject`: register only if present now.
+    registerTool(ctx)
   }
 }
 

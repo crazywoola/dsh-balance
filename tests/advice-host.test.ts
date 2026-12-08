@@ -202,4 +202,27 @@ describe('advice Host route', () => {
     expect(JSON.stringify(failed.value())).not.toContain('super-secret')
     expect(close).toHaveBeenCalledOnce()
   })
+
+  it('uses a browser display rate from ?usdToCny= only when the plugin configures none', async () => {
+    const call = async (handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>, query: string) => {
+      const res = response()
+      await handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session${query}`, headers: { host: '127.0.0.1' } } as IncomingMessage, res.result)
+      return res.value()
+    }
+    const unconfigured = host().handler
+    const plain = await call(unconfigured, '')
+    expect(plain.usdToCny).toBeUndefined()
+    expect(plain.usdToCnySource).toBeUndefined()
+    const requested = await call(unconfigured, '&usdToCny=7')
+    expect(requested).toMatchObject({ ok: true, usdToCny: 7, usdToCnySource: 'request' })
+    expect((requested.now as { combinedCny: number }).combinedCny).toBeCloseTo((plain.now as { costUsd: number }).costUsd * 7, 9)
+
+    const configured = host({ usdToCny: 6 }).handler
+    const overridden = await call(configured, '&usdToCny=7')
+    expect(overridden).toMatchObject({ ok: true, usdToCny: 6, usdToCnySource: 'config' })
+
+    for (const bad of ['0', '-1', 'abc', '2000000']) {
+      expect(await call(unconfigured, `&usdToCny=${bad}`)).toMatchObject({ ok: false, code: 'INVALID_REQUEST' })
+    }
+  })
 })

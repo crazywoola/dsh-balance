@@ -241,6 +241,11 @@ export const balanceStyles = `
 .dsh-billing-rate input { width: 76px; min-height: 32px; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md, 8px); padding: 0 8px; background: transparent; color: var(--ledger-ink); font: inherit; font-size: 13px; }
 .dsh-billing-rate input:disabled { opacity: .55; }
 .dsh-billing-rate input[data-invalid='true'] { border-color: var(--dsw-alias-state-error-primary, #c33); }
+.dsh-advice-budget-rate { margin: 0; font-size: 12px; color: var(--ledger-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.dsh-advice-budget-rate input { width: 76px; min-height: 28px; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md, 8px); padding: 0 8px; background: transparent; color: var(--ledger-ink); font: inherit; font-size: 12px; }
+.dsh-advice-budget-rate input[data-invalid='true'] { border-color: var(--dsw-alias-state-error-primary, #c33); }
+.dsh-advice-budget-rate input:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; }
+.dsh-advice-budget-rate-error { color: var(--dsw-alias-state-error-primary, #c33); }
 .dsh-billing-rate input:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; }
 .dsh-model-price[data-known='false'] { font-style: italic; opacity: .75; }
 .dsh-balance-dock-shell {

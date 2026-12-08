@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-08
+
+### Added
+- [Feature] The read-only agent tool `dsh_balance_advise` is now registered through an optional `ctx.inject(['tools'])` scope instead of a one-time check at start-up. If the Host's `tools` service is provided after this plugin starts (Cordis loads sibling plugins concurrently), the tool is registered as soon as the service is active; if the service is unloaded, the tool is unregistered, and it is registered again if the service returns. Profiles without a tools service still load the plugin unchanged.
+
+### Changed
+- [UX] When a session or daily budget could not judge or convert something because no USD→CNY rate exists (`stepsUnknown`, `spentPartial`, or `toolFeeExcluded`), the budget note on the advisor card and composer dock now offers an inline “Set a USD→CNY rate here” input (zh / zh-TW / en). It saves the same browser display rate as the Usage page, and the advisor sends it as `usdToCny` on `/dsh-balance/api/advice`, where it applies only when the plugin config has no `usdToCny`. The response reports the rate used (`usdToCny`) and its origin (`usdToCnySource`: `config` or `request`); when a browser rate was applied, the note says so. The browser rate is shared live between the Usage page, the advisor card and the dock.
+- [Stability] Tokener catalog re-checked on 2026-12-08: `minimax-m4` has left the public catalog (catalogRevision `sha256:da605a12…`). Its last verified 2026-12-05 rates (0.80 / 0.05 / 3.10 USD per million) are kept for historical sessions, and `pnpm check-prices` is back to `ok`.
+
+### Fixed
+- [Bugfix] `selectEffectivePrice` (used by `resolveBillingPrice`) and `findBillingPrice` ordered price rows by `effectiveFrom` as ISO text, and `effectivePrices` compared `effectiveFrom` as text, so rows written with different UTC offsets could pick an older price. They now order by instant with the shared `compareTime` comparator (regression tests added). Configured `pricingOverrides` are normalized to UTC when the plugin loads, so this affected only callers passing un-normalized rows.
+
 ## [0.29.0] - 2026-12-08
 
 ### Added

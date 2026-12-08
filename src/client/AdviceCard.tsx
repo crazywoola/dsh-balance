@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useStoredRate, writeStoredRate } from './display-rate.ts'
 import type { AdviceApiResponse, AdviceBacktest, AdviceBudget, AdviceDailyBudget, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
 import type { SearchFeeSummary } from '../search-fees.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
@@ -10,6 +11,8 @@ export interface AdviceLoadOptions {
   provider?: string
   model?: string
   forceRefresh?: boolean
+  /** Browser display-only USD→CNY rate; the Host ignores it when the plugin configures `usdToCny`. */
+  usdToCny?: number
 }
 
 export interface AdviceCardProps {
@@ -117,6 +120,10 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
   const [result, setResult] = useState<AdviceApiResponse>()
   const [loading, setLoading] = useState(true)
   const [refreshNonce, setRefreshNonce] = useState(0)
+  const storedRate = useStoredRate()
+  // A rate fixed by the plugin config cannot be replaced from the browser.
+  const hostConfigured = result?.ok === true && result.usdToCnySource === 'config'
+  const requestRate = hostConfigured ? null : storedRate
 
   useEffect(() => {
     const controller = new AbortController()
@@ -126,6 +133,7 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
       ...(provider === undefined ? {} : { provider }),
       ...(model === undefined ? {} : { model }),
       ...(refreshNonce > 0 ? { forceRefresh: true } : {}),
+      ...(requestRate === null ? {} : { usdToCny: requestRate }),
     }, controller.signal).then((value) => {
       if (!controller.signal.aborted) setResult(value)
     }).catch(() => {
@@ -134,10 +142,12 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => { controller.abort() }
-  }, [loadAdvice, sessionId, provider, model, refreshNonce])
+  }, [loadAdvice, sessionId, provider, model, refreshNonce, requestRate])
 
   useEffect(() => { onResult?.(result) }, [result, onResult])
 
+  const displayRate = usdToCny ?? (result?.ok === true ? result.usdToCny ?? null : null) ?? storedRate
+  const rateEditor: BudgetRateEditor | undefined = hostConfigured ? undefined : { value: storedRate, onChange: writeStoredRate }
   const locale = t('locale.tag')
   const onRefresh = () => { setRefreshNonce(value => value + 1) }
   if (hidden) return null
@@ -158,8 +168,8 @@ export function AdviceCard({ sessionId, provider, model, loadAdvice, t, usdToCny
   }
 
   return compact
-    ? <CompactAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} loading={loading} onRefresh={onRefresh} />
-    : <PanelAdvice advice={result} t={t} usdToCny={usdToCny} locale={locale} loading={loading} onRefresh={onRefresh} />
+    ? <CompactAdvice advice={result} t={t} usdToCny={displayRate} locale={locale} loading={loading} onRefresh={onRefresh} rateEditor={rateEditor} />
+    : <PanelAdvice advice={result} t={t} usdToCny={displayRate} locale={locale} loading={loading} onRefresh={onRefresh} rateEditor={rateEditor} />
 }
 
 
@@ -174,7 +184,8 @@ export function SearchFeesNote({ fees, t, locale, compact = false }: { fees?: Se
   return <p className={compact ? 'dsh-advice-note dsh-advice-search-fees' : 'dsh-advice-meta dsh-advice-search-fees'}>{text}</p>
 }
 
-function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
+function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh, rateEditor }: {
+  rateEditor?: BudgetRateEditor | undefined
   advice: AdviceSuccess
   t: AdviceCardProps['t']
   usdToCny: number | null
@@ -206,8 +217,8 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         </span>
       ))}
       {advice.cheapest !== undefined && advice.cheapestExcludesToolFee === true ? <div className="dsh-advice-note dsh-advice-cheapest-fee">{t('advice.cheapestExcludesToolFee')}</div> : null}
-      {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
-      {advice.dailyBudget === undefined ? null : <BudgetLine compact budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} />}
+      {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} rateEditor={rateEditorScope(advice) === 'session' ? rateEditor : undefined} appliedRate={rateEditorScope(advice) === 'session' ? appliedRateOf(advice) : undefined} />}
+      {advice.dailyBudget === undefined ? null : <BudgetLine compact budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} rateEditor={rateEditorScope(advice) === 'daily' ? rateEditor : undefined} appliedRate={rateEditorScope(advice) === 'daily' ? appliedRateOf(advice) : undefined} />}
       <SearchFeesNote compact fees={advice.searchFees} t={t} locale={locale} />
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
       <div className="dsh-advice-note dsh-advice-tool-hint">{t('advice.toolHint')}</div>
@@ -269,19 +280,71 @@ function CompactionRow({ item, t, usdToCny, locale }: { item: CompactionEvent; t
   )
 }
 
+function budgetNeedsRate(budget: AdviceBudget | undefined): boolean {
+  if (budget === undefined) return false
+  return (budget.stepsUnknown ?? []).length > 0 || budget.spentPartial || budget.toolFeeExcluded === true
+}
+
+/** Which budget line carries the inline rate editor: the first one that could not judge something, else the session budget. */
+function rateEditorScope(advice: AdviceSuccess): 'session' | 'daily' | undefined {
+  if (advice.budget === undefined && advice.dailyBudget === undefined) return undefined
+  if (budgetNeedsRate(advice.budget)) return 'session'
+  if (budgetNeedsRate(advice.dailyBudget)) return 'daily'
+  return advice.budget !== undefined ? 'session' : 'daily'
+}
+
+function appliedRateOf(advice: AdviceSuccess): { value: number; source: 'config' | 'request' } | undefined {
+  return advice.usdToCny === undefined ? undefined : { value: advice.usdToCny, source: advice.usdToCnySource ?? 'config' }
+}
+
+interface BudgetRateEditor {
+  value: number | null
+  onChange: (value: number | null) => void
+}
+
+/**
+ * Inline USD→CNY input inside a budget note, shown when the budget could not
+ * judge or convert something without a rate. It stores the same browser
+ * display rate as the Usage page; the plugin's `usdToCny` config still wins.
+ */
+function BudgetRateInput({ editor, t }: { editor: BudgetRateEditor; t: AdviceCardProps['t'] }) {
+  const [text, setText] = useState(editor.value === null ? '' : String(editor.value))
+  useEffect(() => { setText(editor.value === null ? '' : String(editor.value)) }, [editor.value])
+  const invalid = text.trim() !== '' && !(Number(text) > 0 && Number(text) <= 1_000_000)
+  return (
+    <label className="dsh-advice-budget-rate" title={invalid ? t('rate.invalid') : t('advice.budget.rateHint')}>
+      <span>{t('advice.budget.rateLabel')}</span>
+      <input type="number" inputMode="decimal" min="0" step="any" value={text}
+        aria-label={t('rate.usdToCny')} aria-invalid={invalid ? 'true' : undefined} data-invalid={invalid ? 'true' : undefined}
+        onChange={event => {
+          const next = event.target.value
+          setText(next)
+          const parsed = Number(next)
+          if (next.trim() === '') editor.onChange(null)
+          else if (parsed > 0 && parsed <= 1_000_000) editor.onChange(parsed)
+        }} />
+      {invalid ? <span className="dsh-advice-budget-rate-error">{t('rate.invalid')}</span> : null}
+    </label>
+  )
+}
+
 /** Remaining balance of a budget, or how far over the limit it is when spent exceeds it. */
 export function budgetBalance(budget: Pick<AdviceBudget, 'remaining'>): { over: boolean; amount: number } {
   return budget.remaining < 0 ? { over: true, amount: -budget.remaining } : { over: false, amount: budget.remaining }
 }
 
 /** Soft budget status (session or daily across sessions) plus the step that still fits; advice only. */
-function BudgetLine({ budget, t, locale, compact = false, daily }: {
+function BudgetLine({ budget, t, locale, compact = false, daily, rateEditor, appliedRate }: {
   budget: AdviceBudget
   t: AdviceCardProps['t']
   locale: string
   compact?: boolean
   /** Set for the daily budget across all sessions. */
   daily?: Pick<AdviceDailyBudget, 'timeZone' | 'date' | 'skippedSessions'>
+  /** Browser display-rate editor; omitted when the plugin config fixes `usdToCny`. */
+  rateEditor?: BudgetRateEditor | undefined
+  /** Rate the Host applied to this advice, if any. */
+  appliedRate?: { value: number; source: 'config' | 'request' } | undefined
 }) {
   const money = (value: number) => displayAmount(String(value), budget.currency, locale)
   const share = `${Math.round(budget.usedShare * 100)}%`
@@ -293,6 +356,7 @@ function BudgetLine({ budget, t, locale, compact = false, daily }: {
     : t(balance.over ? 'advice.dailyBudget.over' : 'advice.dailyBudget', { ...values, date: daily.date, timeZone: daily.timeZone })
   const level = t(`advice.budget.level.${budget.level}` as DshBalanceLocaleKey)
   const unknown = budget.stepsUnknown ?? []
+  const needsRate = unknown.length > 0 || budget.spentPartial || budget.toolFeeExcluded === true
   const detail = budget.level === 'ok' ? null
     : budget.stepsWithinBudget.length === 0 ? t(unknown.length > 0 ? 'advice.budget.noneJudged' : 'advice.budget.none')
       : t('advice.budget.fits', { steps: budget.stepsWithinBudget.map(stepName).join(' · ') })
@@ -312,6 +376,12 @@ function BudgetLine({ budget, t, locale, compact = false, daily }: {
         <p className="dsh-advice-meta dsh-advice-budget-unknown">{t('advice.budget.unknownSteps', { steps: unknown.map(stepName).join(' · ') })}</p>
       )}
       {budget.toolFeeExcluded === true ? <p className="dsh-advice-meta dsh-advice-budget-fee">{t('advice.budget.toolFeeExcluded')}</p> : null}
+      {rateEditor === undefined ? null : needsRate || appliedRate?.source === 'request' ? (
+        <BudgetRateInput editor={rateEditor} t={t} />
+      ) : null}
+      {appliedRate?.source === 'request' ? (
+        <p className="dsh-advice-meta dsh-advice-budget-rate-note">{t('advice.budget.rateApplied', { rate: String(appliedRate.value) })}</p>
+      ) : null}
     </div>
   )
 }
@@ -329,7 +399,8 @@ function BacktestLine({ backtest, t }: { backtest: AdviceBacktest; t: AdviceCard
   )
 }
 
-function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
+function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh, rateEditor }: {
+  rateEditor?: BudgetRateEditor | undefined
   advice: AdviceSuccess
   t: AdviceCardProps['t']
   usdToCny: number | null
@@ -354,8 +425,8 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         {` · ${t('advice.sample', { count: advice.sampleSize, limit: advice.sampleLimit })}`}
       </p>
       {advice.backtest === undefined ? null : <BacktestLine backtest={advice.backtest} t={t} />}
-      {advice.budget === undefined ? null : <BudgetLine budget={advice.budget} t={t} locale={locale} />}
-      {advice.dailyBudget === undefined ? null : <BudgetLine budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} />}
+      {advice.budget === undefined ? null : <BudgetLine budget={advice.budget} t={t} locale={locale} rateEditor={rateEditorScope(advice) === 'session' ? rateEditor : undefined} appliedRate={rateEditorScope(advice) === 'session' ? appliedRateOf(advice) : undefined} />}
+      {advice.dailyBudget === undefined ? null : <BudgetLine budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} rateEditor={rateEditorScope(advice) === 'daily' ? rateEditor : undefined} appliedRate={rateEditorScope(advice) === 'daily' ? appliedRateOf(advice) : undefined} />}
       <SearchFeesNote fees={advice.searchFees} t={t} locale={locale} />
       {advice.tokenShape === null ? null : (
         <p className="dsh-advice-meta">{t('advice.shape', {
