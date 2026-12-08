@@ -33,6 +33,10 @@ export interface AdviceBudget {
   suggested?: AdviceStep
   /** Estimated cost of `suggested` in the budget currency. */
   suggestedCost?: number
+  /** Present steps that cannot be expressed in the budget currency (other-currency cost and no `usdToCny`); never silently dropped. */
+  stepsUnknown?: AdviceStep[]
+  /** True when a CNY-budget step amount leaves out an unconverted USD Search/Fetch fee (no `usdToCny`). */
+  toolFeeExcluded?: boolean
 }
 
 /** Validate configured budget; unknown currencies fail loudly like other price config. */
@@ -48,10 +52,42 @@ function round(value: number): number {
   return Math.round(value * 1_000_000_000_000) / 1_000_000_000_000
 }
 
-function amountIn(currency: BudgetCurrency, item: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>): number | null {
-  if (currency === 'USD') return item.costUsd
-  if (item.combinedCny !== null) return item.combinedCny
-  return item.costUsd === null ? item.costCny ?? null : null
+/** Amounts an estimate carries in USD / CNY, plus the CNY total when a fixed rate exists. */
+export type EstimateAmounts = Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>
+
+/**
+ * CNY-native estimates (StepFun, CNY overrides) carry `costCny`; any `costUsd`
+ * on them is only a USD Search/Fetch fee. USD-native estimates have no `costCny`.
+ */
+export function isCnyNative(item: Pick<AdviceEstimate, 'costCny'>): boolean {
+  return item.costCny !== undefined
+}
+
+/**
+ * Estimate expressed in the budget currency, or null when it cannot be without
+ * inventing an exchange rate.
+ * - CNY budget: `combinedCny` when present; else `costCny` when CNY-native; else `costUsd * usdToCny`.
+ * - USD budget: USD-native `costUsd`; CNY-native only with a rate: `(costUsd ?? 0) + costCny / usdToCny`.
+ */
+export function estimateAmountIn(currency: BudgetCurrency, item: EstimateAmounts, usdToCny?: number): number | null {
+  if (currency === 'CNY') {
+    if (item.combinedCny !== null) return item.combinedCny
+    if (isCnyNative(item)) return item.costCny!
+    if (usdToCny !== undefined && item.costUsd !== null) return round(item.costUsd * usdToCny)
+    return null
+  }
+  if (!isCnyNative(item)) return item.costUsd
+  if (usdToCny === undefined) return null
+  return round((item.costUsd ?? 0) + item.costCny! / usdToCny)
+}
+
+/**
+ * True when a CNY-budget amount for this estimate leaves out a USD Search/Fetch
+ * fee because no `combinedCny` (no `usdToCny`) exists. USD budgets convert the
+ * whole CNY-native estimate with the rate, fee included, or cannot judge it.
+ */
+export function omitsUsdToolFee(currency: BudgetCurrency, item: EstimateAmounts): boolean {
+  return currency === 'CNY' && item.combinedCny === null && isCnyNative(item) && (item.costUsd ?? 0) > 0
 }
 
 /** Session spend in the budget currency; foreign-currency spend is converted only with a fixed rate. */
@@ -101,10 +137,13 @@ export function evaluateBudget(
 ): AdviceBudget {
   const { spent, partial } = sessionSpend(records, budget.currency, usdToCny)
   const remaining = round(budget.amount - spent)
-  const priced = steps
-    .map(([step, item]) => [step, item === undefined ? null : amountIn(budget.currency, item)] as const)
-    .filter((entry): entry is [AdviceStep, number] => entry[1] !== null)
+  const judged = steps
+    .filter((entry): entry is [AdviceStep, AdviceEstimate] => entry[1] !== undefined)
+    .map(([step, item]) => [step, estimateAmountIn(budget.currency, item, usdToCny), omitsUsdToolFee(budget.currency, item)] as const)
+  const priced = judged
+    .filter((entry): entry is [AdviceStep, number, boolean] => entry[1] !== null)
     .sort((left, right) => left[1] - right[1])
+  const unknown = judged.filter(entry => entry[1] === null).map(([step]) => step)
   const within = priced.filter(([, cost]) => cost <= remaining).map(([step]) => step)
   const now = priced.find(([step]) => step === 'now')?.[1]
   const usedShare = round(spent / budget.amount)
@@ -112,6 +151,7 @@ export function evaluateBudget(
     : usedShare >= BUDGET_NEAR_SHARE || (now !== undefined && now > remaining) ? 'near'
       : 'ok'
   const cheapest = priced[0]
+  const feeExcluded = priced.some(([, , omitted]) => omitted)
   return {
     currency: budget.currency,
     limit: budget.amount,
@@ -122,6 +162,8 @@ export function evaluateBudget(
     spentPartial: partial,
     stepsWithinBudget: within,
     ...(level !== 'ok' && cheapest !== undefined ? { suggested: cheapest[0], suggestedCost: round(cheapest[1]) } : {}),
+    ...(unknown.length > 0 ? { stepsUnknown: unknown } : {}),
+    ...(feeExcluded ? { toolFeeExcluded: true } : {}),
   }
 }
 

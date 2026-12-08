@@ -8,6 +8,18 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-08
+
+### Added
+- [Feature] Optional `compare` argument on the read-only agent tool `dsh_balance_advise`: an array of `"provider:model"` strings, parsed like the HTTP `compare=provider:model` query, passed to `buildAdviceForSession`. Invalid entries are ignored and listed in a new `compareNotes` field instead of failing the call, at most 10 entries are used, and a session id argument is ignored (the tool always uses the calling agent's session). The tool payload and text now include `alternatives` (provider/model, period, cost, pricing version) and `typicalToolFeeUsd`, plus the budget fields `stepsWithinBudget`, `stepsUnknown` and `toolFeeExcluded`; `OUTPUT_SCHEMA` and the tool description are updated. Still read-only and free of prompt or session text.
+
+### Changed
+- [UX] When some next steps cannot be expressed in the budget currency (other-currency cost and no `usdToCny`), the budget line on the advisor card and composer dock now says which steps could not be judged (“Some steps can't be judged in the budget currency: …” / 「部分步骤无法按预算币种判断：…」), and says “None of the steps that could be judged fits…” instead of “No step fits…” when only unjudged steps remain. When the cheapest or budget comparison of CNY-native steps leaves out an unconverted USD Search/Fetch fee, a short note says so (`cheapestExcludesToolFee`, `toolFeeExcluded`). The `dsh_balance_advise` text lists the compared models and the same budget caveats. zh / zh-TW / en in sync; README and `docs/estimates*.md` updated.
+
+### Fixed
+- [Bugfix] A CNY-native next-step estimate (one with `costCny`, for example StepFun `step-5`) that carried a USD Search/Fetch fee was treated as mixed-currency. `cheapest` disappeared although continuing was clearly cheaper than `/compact`; a CNY session or daily budget dropped *continue* and suggested `/compact`; a USD budget judged the step by its USD fee alone (or dropped CNY-only steps even when `usdToCny` was set). Estimates are now CNY-native when `costCny` is defined and USD-native otherwise. CNY budgets use `combinedCny`, else `costCny`, else `costUsd × usdToCny`; USD budgets use `costUsd` for USD-native steps and `(costUsd ?? 0) + costCny / usdToCny` for CNY-native steps when a rate exists; otherwise the step is unknown and listed in `stepsUnknown`. `cheapest` prefers `combinedCny` when every step has it, else `costCny` when all are CNY-native, else `costUsd` when all are USD-native. No exchange rate is invented (regression tests added).
+- [Bugfix] Alternative models in the advisor (the next continue-turn on another model, same token shape as *continue*) did not include the typical per-turn Search/Fetch fee that *continue* and *wait* include, so comparing them was not like for like. Alternatives now include the same typical fee (`toolFeeUsd`).
+
 ## [0.28.0] - 2026-12-08
 
 ### Added

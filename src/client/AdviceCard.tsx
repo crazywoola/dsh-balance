@@ -205,6 +205,7 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
           {index > 0 ? ' · ' : ''}{label}: <CostText estimate={estimate} locale={locale} usdToCny={usdToCny} t={t} inline />{best ? <span className="dsh-advice-best"> {t('advice.cheapest')}</span> : null}
         </span>
       ))}
+      {advice.cheapest !== undefined && advice.cheapestExcludesToolFee === true ? <div className="dsh-advice-note dsh-advice-cheapest-fee">{t('advice.cheapestExcludesToolFee')}</div> : null}
       {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
       {advice.dailyBudget === undefined ? null : <BudgetLine compact budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} />}
       <SearchFeesNote compact fees={advice.searchFees} t={t} locale={locale} />
@@ -291,8 +292,9 @@ function BudgetLine({ budget, t, locale, compact = false, daily }: {
     ? t(balance.over ? 'advice.budget.over' : 'advice.budget', values)
     : t(balance.over ? 'advice.dailyBudget.over' : 'advice.dailyBudget', { ...values, date: daily.date, timeZone: daily.timeZone })
   const level = t(`advice.budget.level.${budget.level}` as DshBalanceLocaleKey)
+  const unknown = budget.stepsUnknown ?? []
   const detail = budget.level === 'ok' ? null
-    : budget.stepsWithinBudget.length === 0 ? t('advice.budget.none')
+    : budget.stepsWithinBudget.length === 0 ? t(unknown.length > 0 ? 'advice.budget.noneJudged' : 'advice.budget.none')
       : t('advice.budget.fits', { steps: budget.stepsWithinBudget.map(stepName).join(' · ') })
   return (
     <div className={compact ? 'dsh-advice-note dsh-advice-budget' : 'dsh-advice-budget'} data-budget-level={budget.level} data-budget-scope={daily === undefined ? 'session' : 'daily'}>
@@ -306,6 +308,10 @@ function BudgetLine({ budget, t, locale, compact = false, daily }: {
       {budget.suggested === undefined || budget.suggestedCost === undefined ? null : (
         <p className="dsh-advice-meta">{t('advice.budget.suggest', { step: stepName(budget.suggested), cost: money(budget.suggestedCost) })}</p>
       )}
+      {unknown.length === 0 ? null : (
+        <p className="dsh-advice-meta dsh-advice-budget-unknown">{t('advice.budget.unknownSteps', { steps: unknown.map(stepName).join(' · ') })}</p>
+      )}
+      {budget.toolFeeExcluded === true ? <p className="dsh-advice-meta dsh-advice-budget-fee">{t('advice.budget.toolFeeExcluded')}</p> : null}
     </div>
   )
 }
@@ -369,6 +375,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       {advice.afterChange === undefined ? null : <EstimateRow best={advice.cheapest === 'after-change'} label={t('advice.afterChange')} estimate={advice.afterChange} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.fresh === undefined ? null : <EstimateRow best={advice.cheapest === 'fresh'} label={t('advice.fresh')} estimate={advice.fresh} t={t} usdToCny={usdToCny} locale={locale} />}
       {advice.compact === undefined ? null : <EstimateRow best={advice.cheapest === 'compact'} label={t('advice.compact')} estimate={advice.compact} t={t} usdToCny={usdToCny} locale={locale} />}
+      {advice.cheapest !== undefined && advice.cheapestExcludesToolFee === true ? <p className="dsh-advice-meta dsh-advice-cheapest-fee">{t('advice.cheapestExcludesToolFee')}</p> : null}
       {advice.cacheSavings === undefined ? null : (
         <div className="dsh-advice-row">
           <span>{t('advice.cacheSavings')}</span>
