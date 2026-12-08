@@ -21,8 +21,12 @@ import type { UsageCategory } from './export.ts'
 import { downloadTextFile, overviewCsv, overviewJson, sessionCsv, sessionJson } from './export.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
 import { AdviceCard } from './AdviceCard.tsx'
+import { useStoredRate, writeStoredRate } from './display-rate.ts'
+
 import type { AdviceLoadOptions } from './AdviceCard.tsx'
 import type { AdviceApiResponse } from '../advice.ts'
+
+export { readStoredRate, writeStoredRate } from './display-rate.ts'
 
 export interface UsageLoadOptions {
   provider?: string
@@ -70,30 +74,6 @@ const COMMON_TIME_ZONES = [
   'America/Los_Angeles',
   'Australia/Sydney',
 ] as const
-
-/** localStorage key for the display-only USD→CNY rate. */
-const RATE_STORAGE_KEY = 'dsh-balance:usd-to-cny'
-
-/** Read the stored display rate; storage failures degrade to no rate. */
-export function readStoredRate(): number | null {
-  try {
-    const raw = globalThis.localStorage?.getItem(RATE_STORAGE_KEY)
-    const value = raw === null || raw === undefined ? Number.NaN : Number(raw)
-    return Number.isFinite(value) && value > 0 ? value : null
-  } catch {
-    return null
-  }
-}
-
-/** Persist or clear the display rate; storage failures stay session-only. */
-export function writeStoredRate(value: number | null): void {
-  try {
-    if (value === null) globalThis.localStorage?.removeItem(RATE_STORAGE_KEY)
-    else globalThis.localStorage?.setItem(RATE_STORAGE_KEY, String(value))
-  } catch {
-    // Private-mode or disabled storage: the rate applies to this view only.
-  }
-}
 
 function roundMoney(value: number): number {
   return Math.round(value * 1e6) / 1e6
@@ -649,7 +629,7 @@ export function BillingOverview({ loadUsage, loadAdvice, directoryFor, t, provid
   const queryProvider = provider === undefined ? filterProvider || undefined : selectedProvider
   const [drill, setDrill] = useState<string | undefined>()
   const [category, setCategory] = useState<UsageCategoryState>('model')
-  const [localRate, setLocalRate] = useState(readStoredRate)
+  const localRate = useStoredRate()
 
   const options = useMemo<UsageLoadOptions>(() => drill === undefined
     ? {
@@ -736,7 +716,7 @@ export function BillingOverview({ loadUsage, loadAdvice, directoryFor, t, provid
           <button className="dsh-balance-refresh" type="button" disabled={loading || result?.ok !== true} onClick={() => { exportCurrent('csv') }}>
             {t('billing.exportCsv')}
           </button>
-          <RateEditor value={effectiveRate} configured={hostRate !== null} onChange={value => { setLocalRate(value); writeStoredRate(value) }} t={t} />
+          <RateEditor value={effectiveRate} configured={hostRate !== null} onChange={writeStoredRate} t={t} />
           <button className="dsh-balance-refresh" type="button" aria-label={t('billing.refresh')} disabled={loading} onClick={refresh}>
             {loading ? t('action.loading') : t('billing.refresh')}
           </button>
@@ -775,7 +755,7 @@ export function BillingOverview({ loadUsage, loadAdvice, directoryFor, t, provid
 
 export function BillingView({ loadUsage, loadAdvice, directoryFor, sessionId, useSession, useProjection, t }: BillingViewProps) {
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', [])
-  const [localRate] = useState(readStoredRate)
+  const localRate = useStoredRate()
   const running = useSession(snapshot => snapshot.running)
   const tokenUsage = useProjection('tokenUsage')
   const options = useMemo<UsageLoadOptions>(() => ({ scope: 'session', sessionId, timeZone }), [sessionId, timeZone])

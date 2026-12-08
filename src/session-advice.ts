@@ -22,6 +22,7 @@ export interface SessionAdviceRequest {
   listConfiguredProviders: () => Promise<readonly string[]>
   pricingOverrides: readonly BillingPrice[]
   usdToCny?: number
+  usdToCnySource?: 'config' | 'request'
   sessionBudget?: SessionBudget
   /** Soft daily budget across all sessions; when set, every stored session is read for today's spend. */
   dailyBudget?: DailyBudget
@@ -70,6 +71,7 @@ export async function buildAdviceForSession(request: SessionAdviceRequest): Prom
       configuredProviders,
       pricingOverrides: request.pricingOverrides,
       ...(request.usdToCny === undefined ? {} : { usdToCny: request.usdToCny }),
+      ...(request.usdToCnySource === undefined ? {} : { usdToCnySource: request.usdToCnySource }),
       ...(request.sessionBudget === undefined ? {} : { sessionBudget: request.sessionBudget }),
       ...(request.dailyBudget === undefined || dailySpend === undefined ? {} : { dailyBudget: request.dailyBudget, dailySpend }),
       at: request.at ?? new Date(),

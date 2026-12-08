@@ -10,7 +10,7 @@ import {
 export const DEEPSEEK_OFFICIAL_MODEL_IDS = ['deepseek-flash', 'deepseek-v4-pro'] as const
 export const DEEPSEEK_PEAK_MULTIPLIER = 2
 /** Last public Tokener catalogRevision fully transcribed into TOKENER_CURRENT_PRICES. */
-export const TOKENER_SNAPSHOT_CATALOG_REVISION = 'sha256:ea293fd10e7c09510387daadae920f07fdeefb995c60f1e77639646f6405f61a'
+export const TOKENER_SNAPSHOT_CATALOG_REVISION = 'sha256:da605a120418a223b94b167ef09c4302621b5162a21b72665c92749289a15ab2'
 
 export interface UsdRates {
   cacheHitUsdPerMillion: number

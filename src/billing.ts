@@ -1,5 +1,6 @@
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { findBalanceProvider } from './providers.ts'
+import { compareTime } from './time-order.ts'
 import { FLASH_CURRENT_EFFECTIVE_FROM, isPeakHour, PEAK_EFFECTIVE_FROM } from './pricing.ts'
 import { attachSearchFeesToRecords, extractSearchFees, mergeSearchFeeSummaries, type SearchFeeSummary } from './search-fees.ts'
 
@@ -9,6 +10,8 @@ import {
   TOKENER_ARCHIVED_EFFECTIVE_FROM,
   TOKENER_ARCHIVED_PRICES,
   TOKENER_ARCHIVED_PRICING_VERSION,
+  TOKENER_RETIRED_PRICES,
+  TOKENER_RETIRED_PRICING_VERSION,
   TOKENER_CURRENT_EFFECTIVE_FROM,
   TOKENER_CURRENT_PRICES,
   TOKENER_LEGACY_PRICES,
@@ -192,6 +195,10 @@ function tokenerBillingPrices(): BillingPrice[] {
     if (model in TOKENER_CURRENT_PRICES) continue
     rows.push(tokenerUsdPrice(model, quote, new Date(TOKENER_ARCHIVED_EFFECTIVE_FROM).toISOString(), TOKENER_ARCHIVED_PRICING_VERSION))
   }
+  for (const [model, quote] of Object.entries(TOKENER_RETIRED_PRICES)) {
+    if (model in TOKENER_CURRENT_PRICES) continue
+    rows.push(tokenerUsdPrice(model, quote, epoch, TOKENER_RETIRED_PRICING_VERSION))
+  }
   for (const [model, quote] of Object.entries(TOKENER_CURRENT_PRICES)) {
     const effectiveFrom = TOKENER_REPRICED_MODELS.has(model) ? currentFrom : epoch
     rows.push(tokenerUsdPrice(model, quote, effectiveFrom, TOKENER_PRICING_VERSION))
@@ -262,7 +269,7 @@ export function effectivePrices(providerId: string, overrides: readonly BillingP
   ]
   for (const price of candidates) {
     const current = latest.get(price.model)
-    if (current === undefined || current.effectiveFrom <= price.effectiveFrom) latest.set(price.model, price)
+    if (current === undefined || compareTime(current.effectiveFrom, price.effectiveFrom) <= 0) latest.set(price.model, price)
   }
   return [...latest.values()].sort((a, b) => a.model.localeCompare(b.model))
 }
@@ -569,9 +576,10 @@ function messageMetadata(event: SessionEvent): { provider: string; model: string
 }
 
 function selectEffectivePrice(providerId: string, model: string, time: number, catalog: readonly BillingPrice[]): BillingPrice | undefined {
+  // Order by instant: ISO text with different UTC offsets does not sort chronologically.
   return catalog
     .filter(price => price.provider === providerId && price.model === model && Date.parse(price.effectiveFrom) <= time)
-    .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]
+    .sort((a, b) => compareTime(b.effectiveFrom, a.effectiveFrom))[0]
 }
 
 /** Map DeepSeek aliases onto the catalog model that was official at `time`. */
@@ -601,7 +609,7 @@ export function findBillingPrice(provider: string, model: string): BillingPrice 
     : model
   return BILLING_PRICES
     .filter(price => price.provider === providerId && price.model === canonicalModel)
-    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+    .sort((a, b) => compareTime(a.effectiveFrom, b.effectiveFrom))
     .at(-1)
 }
 

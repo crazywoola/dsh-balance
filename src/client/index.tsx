@@ -100,6 +100,7 @@ async function loadAdvice(options: AdviceLoadOptions, signal: AbortSignal): Prom
   if (options.provider !== undefined) params.set('provider', options.provider)
   if (options.model !== undefined) params.set('model', options.model)
   if (options.forceRefresh === true) params.set('refresh', '1')
+  if (options.usdToCny !== undefined) params.set('usdToCny', String(options.usdToCny))
   const response = await fetch(`${ADVICE_ROUTE}?${params.toString()}`, {
     method: 'GET',
     headers: { accept: 'application/json' },

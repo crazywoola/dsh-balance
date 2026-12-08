@@ -1,9 +1,10 @@
 import { beijingDateKey, isChineseStatutoryPeakHour } from './pricing.ts'
 
 /** USD per million tokens from the public Tokener catalog.
- * Current snapshot checked 2026-12-05 against
+ * Current snapshot checked 2026-12-08 against
  * https://console.tokener.ai/api/public/v1/models
- * (schemaVersion 1, catalogRevision sha256:ea293fd10e7c09510387daadae920f07fdeefb995c60f1e77639646f6405f61a),
+ * (schemaVersion 1, catalogRevision sha256:da605a120418a223b94b167ef09c4302621b5162a21b72665c92749289a15ab2;
+ * unchanged from the 2026-12-05 snapshot except that `minimax-m4` left the public list),
  * https://www.tokener.ai/docs/guides/models, and model pages such as
  * https://www.tokener.ai/models/deepseek-flash,
  * https://www.tokener.ai/models/claude-haiku-5-5, and
@@ -151,7 +152,7 @@ export const TOKENER_LEGACY_PRICES: Readonly<Record<string, readonly [input: num
   'qwen-plus-latest': [1.2, 0.24, 12.0],
 }
 
-/** Public catalog models as of 2026-12-05 (38 entries). */
+/** Public catalog models as of the 2026-12-08 check (37 entries; `minimax-m4` left and is kept in TOKENER_RETIRED_PRICES). */
 export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>> = {
   'claude-fable-5': {
     rates: rates(10.0, 1.0, 50.0),
@@ -252,9 +253,6 @@ export const TOKENER_CURRENT_PRICES: Readonly<Record<string, TokenerModelQuote>>
   'MiniMax-M2.5': {
     rates: rates(0.3, 0.03, 1.2),
   },
-  'minimax-m4': {
-    rates: rates(0.8, 0.05, 3.1),
-  },
   'qwen3-235b-a22b-2507': {
     rates: rates(0.22, 0.22, 0.88),
   },
@@ -289,6 +287,16 @@ export const TOKENER_ARCHIVED_EFFECTIVE_FROM = Date.parse('2026-11-28T00:00:00+0
 export const TOKENER_ARCHIVED_PRICES: Readonly<Record<string, TokenerModelQuote>> = {
   'grok-4.3': {
     rates: rates(1.25, 0.2, 2.5),
+  },
+}
+
+/** Last public-catalog rates for models that left after the 2026-12-05 snapshot.
+ * `minimax-m4` was listed on 2026-12-05 and was gone from the public catalog at the 2026-12-08 check.
+ */
+export const TOKENER_RETIRED_PRICING_VERSION = 'tokener-reference-2026-12-05'
+export const TOKENER_RETIRED_PRICES: Readonly<Record<string, TokenerModelQuote>> = {
+  'minimax-m4': {
+    rates: rates(0.8, 0.05, 3.1),
   },
 }
 

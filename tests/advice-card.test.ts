@@ -509,3 +509,49 @@ describe('budget steps that cannot be judged in the budget currency', () => {
     expect(await render(cheapest)).not.toContain(t('advice.cheapestExcludesToolFee'))
   })
 })
+
+describe('setting usdToCny from the budget note', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const unknownBudget = { currency: 'CNY' as const, limit: 1, spent: 0.2, remaining: 0.8, usedShare: 0.2, level: 'ok' as const, spentPartial: true, stepsWithinBudget: [], stepsUnknown: ['now' as const] }
+
+  async function mount(loadAdvice: ReturnType<typeof vi.fn>, compact = false) {
+    let card!: ReturnType<typeof create>
+    await act(async () => { card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice: loadAdvice as never, t, compact })) })
+    return card
+  }
+
+  it('offers an inline rate input on the card and dock when a budget could not judge a step', async () => {
+    for (const compact of [false, true]) {
+      const card = await mount(vi.fn().mockResolvedValue(pricedAdvice({ budget: unknownBudget })), compact)
+      const inputs = card.root.findAllByProps({ className: 'dsh-advice-budget-rate' })
+      expect(inputs).toHaveLength(1)
+      expect(JSON.stringify(card.toJSON())).toContain(t('advice.budget.rateLabel'))
+      act(() => { card.unmount() })
+    }
+  })
+
+  it('sends the browser display rate with the advice request and reloads when it changes', async () => {
+    const loadAdvice = vi.fn().mockResolvedValue(pricedAdvice({ budget: unknownBudget, usdToCny: 7.2, usdToCnySource: 'request' }))
+    const card = await mount(loadAdvice)
+    expect(loadAdvice.mock.calls[0]![0]).not.toHaveProperty('usdToCny')
+    const input = card.root.findByProps({ className: 'dsh-advice-budget-rate' }).findByType('input')
+    await act(async () => { input.props.onChange({ target: { value: '7.2' } }) })
+    expect(loadAdvice.mock.calls.at(-1)![0]).toMatchObject({ usdToCny: 7.2 })
+    expect(JSON.stringify(card.toJSON())).toContain(t('advice.budget.rateApplied', { rate: '7.2' }))
+    act(() => { card.unmount() })
+  })
+
+  it('hides the inline rate input when the plugin config fixes usdToCny', async () => {
+    const card = await mount(vi.fn().mockResolvedValue(pricedAdvice({ budget: unknownBudget, usdToCny: 7, usdToCnySource: 'config' })))
+    expect(card.root.findAllByProps({ className: 'dsh-advice-budget-rate' })).toHaveLength(0)
+    act(() => { card.unmount() })
+  })
+
+  it('does not offer the input when every budget could be judged and no browser rate is set', async () => {
+    const card = await mount(vi.fn().mockResolvedValue(pricedAdvice({ budget: { currency: 'USD', limit: 1, spent: 0.1, remaining: 0.9, usedShare: 0.1, level: 'ok', spentPartial: false, stepsWithinBudget: [] } })))
+    expect(card.root.findAllByProps({ className: 'dsh-advice-budget-rate' })).toHaveLength(0)
+    act(() => { card.unmount() })
+  })
+})

@@ -107,6 +107,10 @@ export interface AdviceSuccess {
   searchFees?: SearchFeeSummary
   /** Median per-turn billed Search/Fetch fee from the priced sample; included in now / after-change and alternatives. */
   typicalToolFeeUsd?: number
+  /** USD→CNY rate applied to this advice (combined CNY amounts and budget conversion), when one was used. */
+  usdToCny?: number
+  /** `config`: the plugin's `usdToCny` setting (always wins); `request`: a browser display rate sent with this request. */
+  usdToCnySource?: 'config' | 'request'
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
 }
@@ -123,6 +127,8 @@ export interface AdviceInput {
   configuredProviders?: readonly string[]
   pricingOverrides?: readonly BillingPrice[]
   usdToCny?: number
+  /** Whether `usdToCny` came from plugin config or a per-request browser display rate. Defaults to `config`. */
+  usdToCnySource?: 'config' | 'request'
   /** Soft per-session budget to report against. */
   sessionBudget?: SessionBudget
   /** Soft daily budget across sessions. */
@@ -508,6 +514,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     ...(searchFees === undefined ? {} : { searchFees }),
     ...(typicalToolFeeUsd === undefined ? {} : { typicalToolFeeUsd }),
+    ...(usdToCny === undefined ? {} : { usdToCny, usdToCnySource: input.usdToCnySource ?? 'config' }),
     coverage: {
       requests: input.records.length,
       pricedRequests,
