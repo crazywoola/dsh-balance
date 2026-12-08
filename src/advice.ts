@@ -10,7 +10,7 @@ import { detectCacheBreaks } from './cache-breaks.ts'
 import { detectCompactions } from './compactions.ts'
 import type { CompactionEvent } from './compactions.ts'
 import type { CacheBreak } from './cache-breaks.ts'
-import { evaluateBudget, evaluateDailyBudget } from './budget.ts'
+import { evaluateBudget, evaluateDailyBudget, isCnyNative } from './budget.ts'
 import type { AdviceBudget, AdviceDailyBudget, DailyBudget, DailySpend, SessionBudget } from './budget.ts'
 import { addUsdToolFee, medianSampleToolFeeUsd, sessionSearchFeeSummary, type SearchFeeSummary } from './search-fees.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
@@ -58,7 +58,7 @@ export interface AdviceEstimate {
   costUsd: number | null
   costCny?: number
   combinedCny: number | null
-  /** Median per-turn Search/Fetch fee included in this estimate, when any. Tool fees have no peak multiplier. */
+  /** Median per-turn Search/Fetch fee included in this estimate (now / after-change / alternatives), when any. Tool fees have no peak multiplier. */
   toolFeeUsd?: number
 }
 
@@ -89,6 +89,8 @@ export interface AdviceSuccess {
   compact?: AdviceEstimate
   /** Cheapest next step for the current model among now / after-change / fresh / compact; omitted when fewer than two steps are comparable or all tie. */
   cheapest?: AdviceStep
+  /** True when `cheapest` compared CNY token costs and left out an unconverted USD Search/Fetch fee (no `usdToCny`). */
+  cheapestExcludesToolFee?: boolean
   alternatives: AdviceEstimate[]
   /** Newest-first turns where the cache-hit share collapsed; empty when none. */
   cacheBreaks: CacheBreak[]
@@ -103,7 +105,7 @@ export interface AdviceSuccess {
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   /** Session Search/Fetch activity; omitted when the session has no such calls, or on older cached advice. */
   searchFees?: SearchFeeSummary
-  /** Median per-turn billed Search/Fetch fee from the priced sample; included in now / after-change only. */
+  /** Median per-turn billed Search/Fetch fee from the priced sample; included in now / after-change and alternatives. */
   typicalToolFeeUsd?: number
   coverage: AdviceCoverage
   caveats: AdviceCaveat[]
@@ -131,24 +133,51 @@ export interface AdviceInput {
   sampleLimit?: number
 }
 
-function comparableCost(item: AdviceEstimate, all: readonly AdviceEstimate[]): number | null {
-  if (all.every(entry => entry.combinedCny !== null)) return item.combinedCny
-  if (all.every(entry => entry.costCny === undefined)) return item.costUsd
-  if (all.every(entry => entry.costUsd === null)) return item.costCny ?? null
-  return null
+/**
+ * One comparable cost per current-model step, or undefined when the steps are
+ * in different native currencies and no fixed rate combines them.
+ * Preference: `combinedCny` when every step has it; else `costCny` when every
+ * step is CNY-native; else `costUsd` when every step is USD-native.
+ */
+function comparableCosts(all: readonly AdviceEstimate[]): { basis: CheapestBasis; costs: number[] } | undefined {
+  if (all.every(entry => entry.combinedCny !== null)) return { basis: 'combined-cny', costs: all.map(entry => entry.combinedCny!) }
+  if (all.every(entry => isCnyNative(entry))) return { basis: 'cny', costs: all.map(entry => entry.costCny!) }
+  if (all.every(entry => !isCnyNative(entry) && entry.costUsd !== null)) return { basis: 'usd', costs: all.map(entry => entry.costUsd!) }
+  return undefined
+}
+
+/** Currency the cheapest-step comparison used. `cny` leaves out unconverted USD Search/Fetch fees. */
+export type CheapestBasis = 'combined-cny' | 'cny' | 'usd'
+
+export interface CheapestResult {
+  step: AdviceStep
+  basis: CheapestBasis
+  /** True when the comparison used CNY token costs and left out an unconverted USD Search/Fetch fee. */
+  excludesToolFee: boolean
+}
+
+/**
+ * Cheapest of the current-model steps with the basis used; earlier steps win
+ * ties, and an all-equal or incomparable set has no winner.
+ */
+export function cheapestStepResult(steps: readonly [AdviceStep, AdviceEstimate | undefined][]): CheapestResult | undefined {
+  const present = steps.filter((entry): entry is [AdviceStep, AdviceEstimate] => entry[1] !== undefined)
+  if (present.length < 2) return undefined
+  const comparable = comparableCosts(present.map(entry => entry[1]))
+  if (comparable === undefined) return undefined
+  const costs = present.map(([step], index) => [step, comparable.costs[index]!] as const)
+  const values = costs.map(([, cost]) => cost)
+  const min = Math.min(...values)
+  if (values.every(value => value === min)) return undefined
+  const step = costs.find(([, cost]) => cost === min)?.[0]
+  if (step === undefined) return undefined
+  const excludesToolFee = comparable.basis === 'cny' && present.some(([, item]) => (item.costUsd ?? 0) > 0)
+  return { step, basis: comparable.basis, excludesToolFee }
 }
 
 /** Cheapest of the current-model steps; earlier steps win ties, and an all-equal set has no winner. */
 export function cheapestStep(steps: readonly [AdviceStep, AdviceEstimate | undefined][]): AdviceStep | undefined {
-  const present = steps.filter((entry): entry is [AdviceStep, AdviceEstimate] => entry[1] !== undefined)
-  if (present.length < 2) return undefined
-  const all = present.map(entry => entry[1])
-  const costs = present.map(([step, item]) => [step, comparableCost(item, all)] as const)
-  if (costs.some(([, cost]) => cost === null)) return undefined
-  const values = costs.map(([, cost]) => cost as number)
-  const min = Math.min(...values)
-  if (values.every(value => value === min)) return undefined
-  return costs.find(([, cost]) => cost === min)?.[0]
+  return cheapestStepResult(steps)?.step
 }
 
 function roundMoney(value: number): number {
@@ -409,13 +438,16 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   }
   // Tool fees have no peak multiplier. compact / fresh omit them: those steps do not
   // imply another Search or Fetch call, and inventing one would overstate the cost.
+  // Alternatives are the next continue-turn on another model (same token shape as now),
+  // so they carry the same typical per-turn tool fee and compare like for like with now.
   const nowPriced = withToolFee(now)
   const afterPriced = withToolFee(afterChange)
+  const alternativesPriced = alternatives.map(item => withToolFee(item)!)
 
   const pricedRequests = input.records.filter(record => record.billingStatus === 'priced').length
   const freeRequests = input.records.filter(record => record.billingStatus === 'free').length
   const unpricedRequests = input.records.filter(record => record.billingStatus === 'unpriced').length
-  const estimates = [nowPriced, afterPriced, fresh, compact, ...alternatives]
+  const estimates = [nowPriced, afterPriced, fresh, compact, ...alternativesPriced]
   const usedStep5Standard = estimates.some(item =>
     item?.provider === 'stepfun' && (item.model === 'step-5-preview' || item.model === 'step-5') && item.pricingVersion !== 'stepfun-reference-2026-09-30')
   const usedTokener = estimates.some(item => item?.provider === 'tokener')
@@ -440,11 +472,12 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     : evaluateBudget(input.sessionBudget, input.records, [['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]], usdToCny)
   const dailyBudget = input.dailyBudget === undefined || input.dailySpend === undefined ? undefined
     : evaluateDailyBudget(input.dailyBudget, input.dailySpend, [['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]], usdToCny)
-  const cheapest = cheapestStep([['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]])
+  const cheapestResult = cheapestStepResult([['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]])
+  const cheapest = cheapestResult?.step
 
   // Catalog versions are collected from estimates actually shown, not unused tables.
   const catalogEntries = [...new Map(
-    [now, afterChange, fresh, compact, ...alternatives]
+    [nowPriced, afterPriced, fresh, compact, ...alternativesPriced]
       .filter((item): item is AdviceEstimate => item !== undefined)
       .map(item => [`${item.provider}:${item.pricingVersion}`, { provider: item.provider, pricingVersion: item.pricingVersion }]),
   ).values()]
@@ -465,7 +498,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     ...(fresh === undefined ? {} : { fresh }),
     ...(compact === undefined ? {} : { compact }),
     ...(cheapest === undefined ? {} : { cheapest }),
-    alternatives,
+    ...(cheapestResult?.excludesToolFee === true ? { cheapestExcludesToolFee: true } : {}),
+    alternatives: alternativesPriced,
     cacheBreaks: detectCacheBreaks(input.records, overrides),
     compactions: detectCompactions(input.records, overrides),
     ...(backtest === undefined ? {} : { backtest }),

@@ -33,7 +33,7 @@
 
 DeepSeek Search / Fetch API 按成功请求计费：每 1,000 次 $0.75（官方人民币标价为每 1,000 次 5 元；插件只把美元费用计入合计，以免与 `usdToCny` 重复折算）。仅 HTTP 200 且有结果时计费；失败、空搜索、超时和 404 免费。自 2026-11-18 12:00（北京时间）起，调用模型时触发的服务端搜索与网页抓取不再按次计费，只按模型 token 计费。直接调用 Search/Fetch API（包括将「网页搜索提供方」设为 DeepSeek Search API）仍按次计费。日志未记录该设置时，DeepSeek 路由的模型在该时点之后默认按服务端搜索，其他模型默认按 Search API，并在卡片上注明这一默认假设。
 
-若最近已计费样本中含此类调用，**当前时段继续**和**等待低谷**会加上样本中每轮工具费用的中位数（含 $0 的轮次，且无峰时倍率）。**现在 `/compact`** 和**新开会话**不假设仍会发起 Search/Fetch，因此不计该费用。会话里已经产生的按次费用计入会话预算已用金额。
+若最近已计费样本中含此类调用，**当前时段继续**、**等待低谷**和**其他已配置模型**（对比模型，即在另一个模型上继续下一轮，因此与「继续」口径一致）会加上样本中每轮工具费用的中位数（含 $0 的轮次，且无峰时倍率）。**现在 `/compact`** 和**新开会话**不假设仍会发起 Search/Fetch，因此不计该费用。会话里已经产生的按次费用计入会话预算已用金额。
 
 ## 价格、峰谷与局限
 
@@ -58,7 +58,7 @@ DeepSeek Search / Fetch API 按成功请求计费：每 1,000 次 $0.75（官方
 
 当同一模型的提示长度缩到上一次的 60% 以下（上一次至少 2,000 tokens），卡片会记为一次压缩并显示「压缩回本」：压缩后那一轮缓存冷启动比下一轮多花的费用（溢价）、下一轮比压缩前每轮省下的费用，以及需要约几轮才能回本。还没有下一轮时显示「等待评估」；后续轮次并不更便宜时显示「暂未回本」。同一事件不会在「缓存断层」里重复列出。依据日志中的 token 用量估算，摘要请求本身不在日志里，因此仍只是估算。
 
-模型也可调用只读 agent tool `dsh_balance_advise`，获得当前会话同一套四向估算。工具只估算、不行动：不会自行压缩或换模型，也不会读取或返回 prompt 或会话正文；不能查询其他会话。也可继续使用上面的界面或本机 HTTP 接口。
+模型也可调用只读 agent tool `dsh_balance_advise`，获得当前会话同一套四向估算。可选参数 `compare` 是 `"provider:model"` 字符串数组（与 HTTP 接口的 `compare=provider:model` 相同），用于把指定模型作为「在另一个模型上继续下一轮」加入对比；格式不对的条目会被忽略并在 `compareNotes` 中说明，最多使用 10 条。工具始终只读当前会话，传入的 session id 参数会被忽略。输出中的 `alternatives` 列出对比模型（provider/model 与费用），并与「继续」一样包含每轮典型的 Search/Fetch 费用。工具只估算、不行动：不会自行压缩或换模型，也不会读取或返回 prompt 或会话正文；不能查询其他会话。也可继续使用上面的界面或本机 HTTP 接口。
 
 本地预览（无需密钥）：
 
@@ -70,7 +70,9 @@ pnpm preview
 
 ## 会话预算
 
-配置 `sessionBudget`（`currency` 为 USD 或 CNY，`amount` 为上限）后，`/dsh-balance/api/advice` 会返回 `budget`：已用、剩余、`level`（`ok` / `near` / `over`）、仍在预算内的步骤 `stepsWithinBudget`，以及非 `ok` 时最省的 `suggested` 步骤。已用达到 80%，或「继续」这一轮会超出剩余预算，即为 `near`；已用不少于上限为 `over`。仅作提示，不会拦截请求。
+配置 `sessionBudget`（`currency` 为 USD 或 CNY，`amount` 为上限）后，`/dsh-balance/api/advice` 会返回 `budget`：已用、剩余、`level`（`ok` / `near` / `over`）、仍在预算内的步骤 `stepsWithinBudget`，以及非 `ok` 时最省的 `suggested` 步骤。
+
+每个下一步的估算按预算币种换算后再判断，不会自行假设汇率。带 `costCny` 的估算视为人民币计价（例如 StepFun），其上的 `costUsd` 只是美元 Search/Fetch 费用；没有 `costCny` 的估算视为美元计价。CNY 预算：有 `combinedCny` 时用它，否则人民币计价的步骤用 `costCny`，美元计价的步骤只在配置了 `usdToCny` 时按 `costUsd × usdToCny` 折算。USD 预算：美元计价的步骤用 `costUsd`；人民币计价的步骤只在配置了 `usdToCny` 时按 `(costUsd ?? 0) + costCny / usdToCny` 折算。无法换算的步骤不会被悄悄丢掉，而是列入 `stepsUnknown`，卡片和输入框下方的估算面板会写明「部分步骤无法按预算币种判断：…」；若此时没有已判断的步骤在预算内，会说「已判断的步骤中没有哪一步…」，而不是「没有哪一步」。CNY 预算下若人民币计价步骤带有未换算的美元 Search/Fetch 费用，会标 `toolFeeExcluded` 并提示。当前模型四步的「最便宜」同理：所有步骤都有 `combinedCny` 时比较它，否则全部人民币计价时比较 `costCny`，全部美元计价时比较 `costUsd`，币种不一致且没有汇率时不给出「最便宜」；按人民币 token 费用比较而漏掉美元工具费时，返回 `cheapestExcludesToolFee` 并显示一句说明。已用达到 80%，或「继续」这一轮会超出剩余预算，即为 `near`；已用不少于上限为 `over`。仅作提示，不会拦截请求。
 
 配置 `dailyBudget`（`currency`、`amount`，可选 `timeZone`，默认 `Asia/Shanghai`）后，同一响应还会返回 `dailyBudget`，统计所有已存储会话在今天的花费。「今天」按响应时间在 `timeZone` 中的日历日计算：例如北京时间 01:00 的请求计入当天，即使此时 UTC 仍是前一天。分叉会话不会重复计算继承的请求。无法读取的会话记入 `skippedSessions`，不会导致估算失败。
 

@@ -8,7 +8,10 @@ import type { SessionAdviceRequest } from './session-advice.ts'
 export const ADVISE_TOOL_NAME = 'dsh_balance_advise'
 
 /** Model-facing description: estimates only, current session only, never mutates. */
-export const ADVISE_TOOL_DESCRIPTION = 'Read-only next-turn cost estimates for the current session only. Returns four-way estimates (continue now, wait for the next peak/off-peak change, /compact now, or start a fresh session). This tool never changes models, never compacts, never mutates the session, and never includes prompt or session text. Estimates only — not a bill and not a command to act.'
+export const ADVISE_TOOL_DESCRIPTION = 'Read-only next-turn cost estimates for the current session only. Returns four-way estimates (continue now, wait for the next peak/off-peak change, /compact now, or start a fresh session), plus alternatives: the next continue-turn on other models (models already seen in the session, configured providers, and any optional compare entries given as "provider:model"). Alternatives include the same typical per-turn Search/Fetch fee as continue now. Invalid compare entries are ignored and listed in compareNotes; session ids are never accepted as arguments. This tool never changes models, never compacts, never mutates the session, and never includes prompt or session text. Estimates only — not a bill and not a command to act.'
+
+/** Upper bound on compare entries accepted per call, to keep the output small. */
+export const ADVISE_TOOL_COMPARE_LIMIT = 10
 
 export interface AdviseToolAgent {
   session: { id: unknown }
@@ -54,6 +57,8 @@ export interface AdviseEstimateView {
   costUsd: number | null
   costCny?: number
   combinedCny: number | null
+  /** Typical per-turn Search/Fetch fee (USD) included in this estimate, when any. */
+  toolFeeUsd?: number
 }
 
 export interface AdviseToolPayload {
@@ -68,10 +73,18 @@ export interface AdviseToolPayload {
   tokenShape: BillingUsage | null
   current?: { provider: string; model: string }
   cheapest?: AdviceStep
+  /** True when `cheapest` compared CNY token costs and left out an unconverted USD Search/Fetch fee. */
+  cheapestExcludesToolFee?: true
   now?: AdviseEstimateView
   afterChange?: AdviseEstimateView
   fresh?: AdviseEstimateView
   compact?: AdviseEstimateView
+  /** Next continue-turn on other models; includes the typical per-turn Search/Fetch fee like `now`. */
+  alternatives: AdviseEstimateView[]
+  /** Median per-turn billed Search/Fetch fee (USD) included in now / after-change / alternatives. */
+  typicalToolFeeUsd?: number
+  /** Notes about ignored or capped `compare` entries. */
+  compareNotes?: string[]
   coverage: {
     requests: number
     pricedRequests: number
@@ -79,8 +92,8 @@ export interface AdviseToolPayload {
     unpricedRequests: number
     status: AdviceSuccess['coverage']['status']
   }
-  budget?: Pick<AdviceBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost'>
-  dailyBudget?: Pick<AdviceDailyBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost' | 'timeZone' | 'date' | 'sessions' | 'skippedSessions'>
+  budget?: Pick<AdviceBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost' | 'stepsWithinBudget' | 'stepsUnknown' | 'toolFeeExcluded'>
+  dailyBudget?: Pick<AdviceDailyBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost' | 'stepsWithinBudget' | 'stepsUnknown' | 'toolFeeExcluded' | 'timeZone' | 'date' | 'sessions' | 'skippedSessions'>
   caveats: AdviceCaveat[]
 }
 
@@ -89,7 +102,13 @@ export interface AdviseToolDefinition {
   description: string
   parameters: {
     type: 'object'
-    properties: Record<string, never>
+    properties: {
+      compare?: {
+        type: 'array'
+        items: { type: 'string' }
+        description: string
+      }
+    }
     additionalProperties: boolean
   }
   output: {
@@ -116,11 +135,61 @@ function compactEstimate(estimate: AdviceEstimate): AdviseEstimateView {
     costUsd: estimate.costUsd,
     ...(estimate.costCny === undefined ? {} : { costCny: estimate.costCny }),
     combinedCny: estimate.combinedCny,
+    ...(estimate.toolFeeUsd === undefined ? {} : { toolFeeUsd: estimate.toolFeeUsd }),
   }
 }
 
+export interface AdviseCompareParse {
+  compare: { provider: string; model: string }[]
+  notes: string[]
+}
+
+const FORBIDDEN_ARG_KEYS = ['session', 'sessionId', 'session_id']
+
+/**
+ * Parse the optional `compare` tool argument like the HTTP `compare=provider:model`
+ * query. Invalid entries are ignored and reported in `notes` instead of failing the
+ * whole call, so the four-way estimate is still returned. Session-id arguments are
+ * never honoured: the tool always uses the calling agent's session.
+ */
+export function parseAdviseToolCompare(args: unknown): AdviseCompareParse {
+  const compare: { provider: string; model: string }[] = []
+  const notes: string[] = []
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    if (args !== undefined && args !== null) notes.push('Arguments must be an object; ignored.')
+    return { compare, notes }
+  }
+  const record = args as Record<string, unknown>
+  for (const key of FORBIDDEN_ARG_KEYS) {
+    if (key in record) notes.push(`Argument "${key}" is ignored: dsh_balance_advise always uses the current session.`)
+  }
+  const raw = record.compare
+  if (raw === undefined) return { compare, notes }
+  const entries = Array.isArray(raw) ? raw : [raw]
+  if (!Array.isArray(raw)) notes.push('compare was not an array; treated as a single entry.')
+  for (const entry of entries) {
+    if (typeof entry !== 'string') {
+      notes.push(`Ignored compare entry ${JSON.stringify(entry) ?? String(entry)}: expected a "provider:model" string.`)
+      continue
+    }
+    const separator = entry.indexOf(':')
+    const provider = separator <= 0 ? '' : entry.slice(0, separator).trim()
+    const model = separator <= 0 ? '' : entry.slice(separator + 1).trim()
+    if (provider.length === 0 || model.length === 0) {
+      notes.push(`Ignored compare entry "${entry}": expected "provider:model".`)
+      continue
+    }
+    if (compare.length >= ADVISE_TOOL_COMPARE_LIMIT) {
+      notes.push(`Ignored compare entry "${entry}": at most ${ADVISE_TOOL_COMPARE_LIMIT} compare entries are used.`)
+      continue
+    }
+    compare.push({ provider, model })
+  }
+  return { compare, notes }
+}
+
 /** Canonical tool payload derived from AdviceSuccess, with no prompt or session text. */
-export function toAdviseToolPayload(advice: AdviceSuccess): AdviseToolPayload {
+export function toAdviseToolPayload(advice: AdviceSuccess, compareNotes: readonly string[] = []): AdviseToolPayload {
   return {
     ok: true,
     estimateOnly: true,
@@ -133,10 +202,14 @@ export function toAdviseToolPayload(advice: AdviceSuccess): AdviseToolPayload {
     tokenShape: advice.tokenShape,
     ...(advice.current === undefined ? {} : { current: advice.current }),
     ...(advice.cheapest === undefined ? {} : { cheapest: advice.cheapest }),
+    ...(advice.cheapestExcludesToolFee === true ? { cheapestExcludesToolFee: true } : {}),
     ...(advice.now === undefined ? {} : { now: compactEstimate(advice.now) }),
     ...(advice.afterChange === undefined ? {} : { afterChange: compactEstimate(advice.afterChange) }),
     ...(advice.fresh === undefined ? {} : { fresh: compactEstimate(advice.fresh) }),
     ...(advice.compact === undefined ? {} : { compact: compactEstimate(advice.compact) }),
+    alternatives: advice.alternatives.map(compactEstimate),
+    ...(advice.typicalToolFeeUsd === undefined ? {} : { typicalToolFeeUsd: advice.typicalToolFeeUsd }),
+    ...(compareNotes.length === 0 ? {} : { compareNotes: [...compareNotes] }),
     coverage: {
       requests: advice.coverage.requests,
       pricedRequests: advice.coverage.pricedRequests,
@@ -155,6 +228,9 @@ export function toAdviseToolPayload(advice: AdviceSuccess): AdviseToolPayload {
         spentPartial: advice.budget.spentPartial,
         ...(advice.budget.suggested === undefined ? {} : { suggested: advice.budget.suggested }),
         ...(advice.budget.suggestedCost === undefined ? {} : { suggestedCost: advice.budget.suggestedCost }),
+        stepsWithinBudget: [...advice.budget.stepsWithinBudget],
+        ...(advice.budget.stepsUnknown === undefined ? {} : { stepsUnknown: [...advice.budget.stepsUnknown] }),
+        ...(advice.budget.toolFeeExcluded === true ? { toolFeeExcluded: true } : {}),
       },
     }),
     ...(advice.dailyBudget === undefined ? {} : {
@@ -168,6 +244,9 @@ export function toAdviseToolPayload(advice: AdviceSuccess): AdviseToolPayload {
         spentPartial: advice.dailyBudget.spentPartial,
         ...(advice.dailyBudget.suggested === undefined ? {} : { suggested: advice.dailyBudget.suggested }),
         ...(advice.dailyBudget.suggestedCost === undefined ? {} : { suggestedCost: advice.dailyBudget.suggestedCost }),
+        stepsWithinBudget: [...advice.dailyBudget.stepsWithinBudget],
+        ...(advice.dailyBudget.stepsUnknown === undefined ? {} : { stepsUnknown: [...advice.dailyBudget.stepsUnknown] }),
+        ...(advice.dailyBudget.toolFeeExcluded === true ? { toolFeeExcluded: true } : {}),
         timeZone: advice.dailyBudget.timeZone,
         date: advice.dailyBudget.date,
         sessions: advice.dailyBudget.sessions,
@@ -184,10 +263,29 @@ function roundText(value: number): string {
 
 function formatCost(estimate: AdviseEstimateView): string {
   const parts: string[] = []
-  if (estimate.costUsd !== null) parts.push(`USD ${estimate.costUsd}`)
+  if (estimate.costUsd !== null) {
+    const fee = estimate.costCny !== undefined && estimate.toolFeeUsd !== undefined ? ' (Search/Fetch fee)' : ''
+    parts.push(`USD ${estimate.costUsd}${fee}`)
+  }
   if (estimate.costCny !== undefined) parts.push(`CNY ${estimate.costCny}`)
   if (estimate.combinedCny !== null && estimate.costUsd !== null) parts.push(`combined CNY ${estimate.combinedCny}`)
   return parts.length === 0 ? 'unpriced' : parts.join(' / ')
+}
+
+const STEP_NAMES: Record<AdviceStep, string> = { now: 'continue', 'after-change': 'wait for next change', fresh: 'fresh session', compact: '/compact' }
+
+type ToolBudgetView = NonNullable<AdviseToolPayload['budget']>
+
+/** Budget detail: steps that fit, steps that could not be judged in the budget currency, and omitted USD tool fees. */
+function budgetDetail(budget: ToolBudgetView): string {
+  const parts: string[] = []
+  if (budget.stepsWithinBudget.length > 0) parts.push(` Fits: ${budget.stepsWithinBudget.map(step => STEP_NAMES[step]).join(', ')}.`)
+  else if (budget.level !== 'ok' && (budget.stepsUnknown ?? []).length === 0) parts.push(' No step fits the remaining budget.')
+  if ((budget.stepsUnknown ?? []).length > 0) {
+    parts.push(` Some steps can't be judged in the ${budget.currency} budget (priced in the other currency, no usdToCny): ${budget.stepsUnknown!.map(step => STEP_NAMES[step]).join(', ')}.`)
+  }
+  if (budget.toolFeeExcluded === true) parts.push(' CNY step amounts leave out an unconverted USD Search/Fetch fee.')
+  return parts.join('')
 }
 
 function formatStep(label: string, estimate: AdviseEstimateView | undefined, cheapest?: AdviceStep, step?: AdviceStep): string {
@@ -203,22 +301,35 @@ export function renderAdviseToolText(payload: AdviseToolPayload): string {
     `Session ${payload.sessionId}. Current period: ${payload.currentPeriod}. Sample ${payload.sampleSize}/${payload.sampleLimit}. Coverage: ${payload.coverage.status} (${payload.coverage.pricedRequests} priced / ${payload.coverage.requests} requests).`,
   ]
   if (payload.current !== undefined) lines.push(`Current model: ${payload.current.provider}/${payload.current.model}.`)
-  if (payload.cheapest !== undefined) lines.push(`Cheapest step: ${payload.cheapest}.`)
+  if (payload.cheapest !== undefined) {
+    const note = payload.cheapestExcludesToolFee === true ? ' (compared CNY token costs; an unconverted USD Search/Fetch fee is left out)' : ''
+    lines.push(`Cheapest step: ${payload.cheapest}${note}.`)
+  }
   lines.push(formatStep('Continue now', payload.now, payload.cheapest, 'now'))
   lines.push(formatStep('Wait for off-peak / next change', payload.afterChange, payload.cheapest, 'after-change'))
   lines.push(formatStep('Fresh session', payload.fresh, payload.cheapest, 'fresh'))
   lines.push(formatStep('/compact now', payload.compact, payload.cheapest, 'compact'))
+  if (payload.alternatives.length > 0) {
+    const fee = payload.typicalToolFeeUsd !== undefined && payload.typicalToolFeeUsd > 0
+      ? ` (each includes the typical per-turn Search/Fetch fee USD ${payload.typicalToolFeeUsd}, like continue now)`
+      : ''
+    lines.push(`Compared models, next continue-turn on another model${fee}:`)
+    for (const item of payload.alternatives) {
+      lines.push(`- ${item.provider}/${item.model} · ${item.period} · ${formatCost(item)} · ${item.pricingVersion}`)
+    }
+  }
+  for (const note of payload.compareNotes ?? []) lines.push(`Compare note: ${note}`)
   if (payload.budget !== undefined) {
     const suggested = payload.budget.suggested === undefined ? '' : ` Suggested: ${payload.budget.suggested}.`
     const balance = payload.budget.remaining < 0 ? `over by ${roundText(-payload.budget.remaining)}` : `remaining ${payload.budget.remaining}`
-    lines.push(`Budget ${payload.budget.currency} ${payload.budget.spent} / ${payload.budget.limit} (${payload.budget.level}), ${balance}.${suggested}`)
+    lines.push(`Budget ${payload.budget.currency} ${payload.budget.spent} / ${payload.budget.limit} (${payload.budget.level}), ${balance}.${suggested}${budgetDetail(payload.budget)}`)
   }
   if (payload.dailyBudget !== undefined) {
     const daily = payload.dailyBudget
     const suggested = daily.suggested === undefined ? '' : ` Suggested: ${daily.suggested}.`
     const skipped = daily.skippedSessions > 0 ? ` ${daily.skippedSessions} session(s) could not be read.` : ''
     const balance = daily.remaining < 0 ? `over by ${roundText(-daily.remaining)}` : `remaining ${daily.remaining}`
-    lines.push(`Daily budget across all sessions (${daily.date}, ${daily.timeZone}) ${daily.currency} ${daily.spent} / ${daily.limit} (${daily.level}), ${balance}.${suggested}${skipped}`)
+    lines.push(`Daily budget across all sessions (${daily.date}, ${daily.timeZone}) ${daily.currency} ${daily.spent} / ${daily.limit} (${daily.level}), ${balance}.${suggested}${skipped}${budgetDetail(daily)}`)
   }
   if (payload.caveats.length > 0) lines.push(`Caveats: ${payload.caveats.join(', ')}.`)
   return lines.join('\n')
@@ -283,10 +394,14 @@ const OUTPUT_SCHEMA = {
     tokenShape: { type: ['object', 'null'], additionalProperties: true },
     current: { type: 'object', additionalProperties: false, properties: { provider: { type: 'string' }, model: { type: 'string' } } },
     cheapest: { type: 'string', enum: ['now', 'after-change', 'fresh', 'compact'] },
+    cheapestExcludesToolFee: { type: 'boolean', const: true },
     now: { type: 'object', additionalProperties: true },
     afterChange: { type: 'object', additionalProperties: true },
     fresh: { type: 'object', additionalProperties: true },
     compact: { type: 'object', additionalProperties: true },
+    alternatives: { type: 'array', items: { type: 'object', additionalProperties: true } },
+    typicalToolFeeUsd: { type: 'number' },
+    compareNotes: { type: 'array', items: { type: 'string' } },
     coverage: { type: 'object', additionalProperties: true },
     budget: { type: 'object', additionalProperties: true },
     dailyBudget: { type: 'object', additionalProperties: true },
@@ -301,7 +416,13 @@ export function createAdviseTool(lookup: AdviseToolLookup): AdviseToolDefinition
     description: ADVISE_TOOL_DESCRIPTION,
     parameters: {
       type: 'object',
-      properties: {},
+      properties: {
+        compare: {
+          type: 'array',
+          items: { type: 'string' },
+          description: `Optional models to compare as the next continue-turn on another model, each "provider:model" (for example "deepseek:deepseek-v4-pro" or "stepfun:step-3.5-flash"). Invalid entries are ignored and listed in compareNotes. Never pass a session id; the current session is always used. At most ${ADVISE_TOOL_COMPARE_LIMIT} entries.`,
+        },
+      },
       additionalProperties: true,
     },
     output: {
@@ -311,16 +432,18 @@ export function createAdviseTool(lookup: AdviseToolLookup): AdviseToolDefinition
       },
     },
     isConcurrencySafe: () => true,
-    async execute(_args, exec) {
+    async execute(args, exec) {
       const sessionId = sessionIdFromExec(exec)
+      const parsed = parseAdviseToolCompare(args)
       const current = exec.agent === undefined ? undefined : currentModelFromAgent(exec.agent)
       const result = await buildAdviceForSession({
         ...lookup,
         sessionId,
         ...(current === undefined ? {} : { current }),
+        ...(parsed.compare.length > 0 ? { compare: parsed.compare } : {}),
         signal: exec.signal,
       })
-      if (result.ok) return toAdviseToolPayload(result)
+      if (result.ok) return toAdviseToolPayload(result, parsed.notes)
       if (result.code === 'SESSION_NOT_FOUND') throw new Error(SESSION_MISSING_ERROR)
       throw new Error(SESSION_UNAVAILABLE_ERROR)
     },

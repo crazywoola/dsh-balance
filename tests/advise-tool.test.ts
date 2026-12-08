@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { AdviceSuccess } from '../src/advice.ts'
 import {
   ADVISE_TOOL_DESCRIPTION,
+  ADVISE_TOOL_COMPARE_LIMIT,
   ADVISE_TOOL_NAME,
   createAdviseTool,
+  parseAdviseToolCompare,
   currentModelFromAgent,
   presentAdviseCall,
   presentAdviseResult,
@@ -57,7 +59,7 @@ function advice(overrides: Partial<AdviceSuccess> = {}): AdviceSuccess {
 }
 
 describe('advise tool helpers', () => {
-  it('builds a compact payload without prompt text, alternatives, or session events', () => {
+  it('builds a compact payload without prompt text or session events, and lists alternatives', () => {
     const payload = toAdviseToolPayload(advice())
     const body = JSON.stringify(payload)
     expect(payload).toMatchObject({
@@ -72,7 +74,7 @@ describe('advise tool helpers', () => {
       budget: { currency: 'USD', limit: 1, spent: 0.2, level: 'ok' },
       coverage: { status: 'priced', pricedRequests: 1, requests: 1 },
     })
-    expect(payload).not.toHaveProperty('alternatives')
+    expect(payload.alternatives).toEqual([expect.objectContaining({ provider: 'deepseek', model: 'deepseek-v4-pro', costUsd: 0.5 })])
     expect(payload).not.toHaveProperty('cacheBreaks')
     expect(payload).not.toHaveProperty('compactions')
     expect(payload).not.toHaveProperty('requests')
@@ -154,6 +156,69 @@ describe('advise tool helpers', () => {
     expect(tool.description).toMatch(/never changes models/i)
     expect(tool.isConcurrencySafe({})).toBe(true)
     expect(tool.parameters).toMatchObject({ type: 'object', additionalProperties: true })
-    expect(Object.keys(tool.parameters.properties)).toHaveLength(0)
+    expect(Object.keys(tool.parameters.properties)).toEqual(['compare'])
+    expect(tool.parameters.properties.compare).toMatchObject({ type: 'array', items: { type: 'string' } })
+    expect(tool.description).toContain('compare')
+  })
+})
+
+describe('advise tool compare argument', () => {
+  it('parses provider:model entries like the HTTP compare query', () => {
+    expect(parseAdviseToolCompare(undefined)).toEqual({ compare: [], notes: [] })
+    expect(parseAdviseToolCompare({})).toEqual({ compare: [], notes: [] })
+    expect(parseAdviseToolCompare({ compare: [' deepseek : deepseek-v4-pro ', 'stepfun:step-3.5-flash:x'] })).toEqual({
+      compare: [{ provider: 'deepseek', model: 'deepseek-v4-pro' }, { provider: 'stepfun', model: 'step-3.5-flash:x' }],
+      notes: [],
+    })
+  })
+
+  it('ignores invalid entries with a note instead of failing the call', () => {
+    const parsed = parseAdviseToolCompare({ compare: ['no-separator', ':model', 'provider:', 42, 'deepseek:deepseek-v4-pro'] })
+    expect(parsed.compare).toEqual([{ provider: 'deepseek', model: 'deepseek-v4-pro' }])
+    expect(parsed.notes).toHaveLength(4)
+    expect(parsed.notes[0]).toContain('expected "provider:model"')
+    const single = parseAdviseToolCompare({ compare: 'stepfun:step-5' })
+    expect(single.compare).toEqual([{ provider: 'stepfun', model: 'step-5' }])
+    expect(single.notes[0]).toContain('not an array')
+  })
+
+  it('never accepts a session id and caps the number of compare entries', () => {
+    const parsed = parseAdviseToolCompare({ sessionId: 'other-session', compare: Array.from({ length: ADVISE_TOOL_COMPARE_LIMIT + 2 }, (_, i) => `deepseek:m${i}`) })
+    expect(parsed.compare).toHaveLength(ADVISE_TOOL_COMPARE_LIMIT)
+    expect(parsed.notes.some(note => note.includes('"sessionId" is ignored'))).toBe(true)
+    expect(parsed.notes.some(note => note.includes('at most'))).toBe(true)
+  })
+
+  it('lists compared models with provider/model and cost, the typical tool fee, and compare notes in the text', () => {
+    const payload = toAdviseToolPayload(advice({
+      alternatives: [{
+        kind: 'alternative', provider: 'stepfun', model: 'step-3.5-flash', at: '2026-12-07T02:00:00.000Z',
+        period: 'standard', pricingVersion: 'sf', costUsd: 0.00075, costCny: 0.03, combinedCny: null, toolFeeUsd: 0.00075,
+      }],
+      typicalToolFeeUsd: 0.00075,
+    }), ['Ignored compare entry "bad": expected "provider:model".'])
+    expect(payload.typicalToolFeeUsd).toBe(0.00075)
+    expect(payload.alternatives[0]).toMatchObject({ toolFeeUsd: 0.00075, costCny: 0.03 })
+    const text = renderAdviseToolText(payload)
+    expect(text).toContain('Compared models')
+    expect(text).toContain('typical per-turn Search/Fetch fee USD 0.00075')
+    expect(text).toContain('- stepfun/step-3.5-flash · standard · USD 0.00075 (Search/Fetch fee) / CNY 0.03 · sf')
+    expect(text).toContain('Compare note: Ignored compare entry "bad"')
+  })
+
+  it('reports steps that cannot be judged in the budget currency and omitted USD tool fees', () => {
+    const payload = toAdviseToolPayload(advice({
+      cheapestExcludesToolFee: true,
+      budget: {
+        currency: 'USD', limit: 0.01, spent: 0.002, remaining: 0.008, usedShare: 0.2, level: 'ok', spentPartial: true,
+        stepsWithinBudget: [], stepsUnknown: ['now', 'compact'],
+      },
+    }))
+    expect(payload.cheapestExcludesToolFee).toBe(true)
+    expect(payload.budget?.stepsUnknown).toEqual(['now', 'compact'])
+    const text = renderAdviseToolText(payload)
+    expect(text).toContain("Some steps can't be judged in the USD budget")
+    expect(text).toContain('continue, /compact')
+    expect(text).toContain('unconverted USD Search/Fetch fee')
   })
 })

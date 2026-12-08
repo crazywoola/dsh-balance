@@ -386,7 +386,7 @@ function bind(dict: Record<string, string>) {
   )
 }
 
-function pricedAdvice(): AdviceSuccess {
+function pricedAdvice(overrides: Partial<AdviceSuccess> = {}): AdviceSuccess {
   const estimate = {
     kind: 'now' as const, provider: 'deepseek', model: 'deepseek-flash', at: '2026-12-07T02:00:00.000Z',
     period: 'off-peak' as const, pricingVersion: 'v', costUsd: 0.1, combinedCny: null,
@@ -401,6 +401,7 @@ function pricedAdvice(): AdviceSuccess {
     compact: { ...estimate, kind: 'compact', costUsd: 0.15 },
     coverage: { requests: 1, pricedRequests: 1, freeRequests: 0, unpricedRequests: 0, status: 'priced', catalog: [] },
     caveats: ['estimate-not-a-bill'],
+    ...overrides,
   })
 }
 
@@ -460,5 +461,51 @@ describe('Search and Fetch advisor line', () => {
     }))
     expect(hidden.toJSON()).toBeNull()
     hidden.unmount()
+  })
+})
+
+describe('budget steps that cannot be judged in the budget currency', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  async function render(advice: AdviceApiResponse, compact = false, translate = t): Promise<string> {
+    const loadAdvice = vi.fn().mockResolvedValue(advice)
+    let card!: ReturnType<typeof create>
+    await act(async () => { card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t: translate, compact })) })
+    const body = JSON.stringify(card.toJSON())
+    act(() => { card.unmount() })
+    return body
+  }
+
+  const unknownDaily = { currency: 'USD' as const, limit: 0.01, spent: 0.002, remaining: 0.008, usedShare: 0.2, level: 'ok' as const, spentPartial: true, stepsWithinBudget: [], stepsUnknown: ['now' as const, 'compact' as const], timeZone: 'Asia/Shanghai', date: '2026-12-08', sessions: 1, skippedSessions: 0 }
+
+  it.each([
+    ['en', en],
+    ['zh', zh],
+    ['zh-TW', zhTW],
+  ] as const)('names the steps that could not be judged on the card and dock in %s', async (_locale, dict) => {
+    const translate = bind(dict as Record<string, string>)
+    const expected = translate('advice.budget.unknownSteps', { steps: `${translate('advice.step.now')} · ${translate('advice.step.compact')}` })
+    expect(expected).not.toContain('{steps}')
+    expect(await render(pricedAdvice({ dailyBudget: unknownDaily }), false, translate as never)).toContain(expected)
+    expect(await render(pricedAdvice({ dailyBudget: unknownDaily }), true, translate as never)).toContain(expected)
+  })
+
+  it('does not claim that no step fits when some steps could not be judged', async () => {
+    const body = await render(pricedAdvice({ budget: { currency: 'CNY', limit: 1, spent: 1.2, remaining: -0.2, usedShare: 1.2, level: 'over', spentPartial: false, stepsWithinBudget: [], stepsUnknown: ['now'] } }))
+    expect(body).toContain(t('advice.budget.noneJudged'))
+    expect(body).not.toContain(t('advice.budget.none'))
+    const none = await render(pricedAdvice({ budget: { currency: 'CNY', limit: 1, spent: 1.2, remaining: -0.2, usedShare: 1.2, level: 'over', spentPartial: false, stepsWithinBudget: [] } }))
+    expect(none).toContain(t('advice.budget.none'))
+  })
+
+  it('notes when a CNY comparison leaves out an unconverted USD Search/Fetch fee', async () => {
+    const budget = { currency: 'CNY' as const, limit: 0.5, spent: 0.75, remaining: -0.25, usedShare: 1.5, level: 'over' as const, spentPartial: true, stepsWithinBudget: [], suggested: 'now' as const, suggestedCost: 0.53, toolFeeExcluded: true }
+    expect(await render(pricedAdvice({ budget }))).toContain(t('advice.budget.toolFeeExcluded'))
+    expect(await render(pricedAdvice({ budget }), true)).toContain(t('advice.budget.toolFeeExcluded'))
+    const cheapest = pricedAdvice()
+    expect(await render({ ...cheapest, cheapestExcludesToolFee: true })).toContain(t('advice.cheapestExcludesToolFee'))
+    expect(await render({ ...cheapest, cheapestExcludesToolFee: true }, true)).toContain(t('advice.cheapestExcludesToolFee'))
+    expect(await render(cheapest)).not.toContain(t('advice.cheapestExcludesToolFee'))
   })
 })
