@@ -20,8 +20,8 @@ import type { AdviceApiResponse } from './advice.ts'
 import { buildAdviceForSession } from './session-advice.ts'
 import { registerAdviseTool } from './advise-tool.ts'
 import type { ToolsRegistry } from './advise-tool.ts'
-import { normalizeSessionBudget } from './budget.ts'
-import type { SessionBudgetConfig } from './budget.ts'
+import { normalizeDailyBudget, normalizeSessionBudget } from './budget.ts'
+import type { DailyBudgetConfig, SessionBudgetConfig } from './budget.ts'
 import { UsageReader } from './usage-reader.ts'
 import { ModelQueryError, queryProviderModels } from './models.ts'
 import { BALANCE_ROUTE, MODELS_ROUTE } from './types.ts'
@@ -71,6 +71,8 @@ export interface Config {
   pricingOverrides?: PricingOverrideInput[]
   /** Soft per-session spend budget for advisor hints; advice only, never blocks. */
   sessionBudget?: SessionBudgetConfig
+  /** Soft daily spend budget across all sessions for advisor hints; advice only, never blocks. */
+  dailyBudget?: DailyBudgetConfig
 }
 
 export const Config: z<Config> = z.object({
@@ -92,6 +94,11 @@ export const Config: z<Config> = z.object({
   sessionBudget: z.object({
     currency: z.string().default('USD'),
     amount: z.number().min(0.000001).required(),
+  }).required(false),
+  dailyBudget: z.object({
+    currency: z.string().default('USD'),
+    amount: z.number().min(0.000001).required(),
+    timeZone: z.string().required(false),
   }).required(false),
   pricingOverrides: z.array(z.object({
     provider: z.string().required(),
@@ -261,6 +268,7 @@ export function apply(ctx: Context, config: Config): void {
   // so cached usage records never mix two price sets.
   const pricingOverrides = normalizePricingOverrides(config.pricingOverrides)
   const sessionBudget = normalizeSessionBudget(config.sessionBudget)
+  const dailyBudget = normalizeDailyBudget(config.dailyBudget)
   validateBaseUrl(config.baseUrl)
   credentialRef(config.apiKeyRef)
   const providerConfigs = new Map<string, { apiKeyRef: string; baseUrl: string }>(
@@ -564,6 +572,7 @@ export function apply(ctx: Context, config: Config): void {
       pricingOverrides,
       ...(usdToCny === undefined ? {} : { usdToCny }),
       ...(sessionBudget === undefined ? {} : { sessionBudget }),
+      ...(dailyBudget === undefined ? {} : { dailyBudget }),
       ...(parsedQuery.current === undefined ? {} : { current: parsedQuery.current }),
       ...(parsedQuery.compare.length > 0 ? { compare: parsedQuery.compare } : {}),
       refresh: parsedQuery.refresh,
@@ -605,6 +614,7 @@ export function apply(ctx: Context, config: Config): void {
         pricingOverrides,
         ...(usdToCny === undefined ? {} : { usdToCny }),
         ...(sessionBudget === undefined ? {} : { sessionBudget }),
+      ...(dailyBudget === undefined ? {} : { dailyBudget }),
         onError: error => { ctx.logger.warn(error) },
       }),
       'dsh-balance: dsh_balance_advise',
@@ -638,14 +648,14 @@ export {
   resolveBillingPrice,
   USAGE_ROUTE,
 } from './billing.ts'
-export { BUDGET_NEAR_SHARE, evaluateBudget, normalizeSessionBudget, sessionSpend } from './budget.ts'
+export { BUDGET_NEAR_SHARE, DAILY_BUDGET_DEFAULT_TIME_ZONE, evaluateBudget, evaluateDailyBudget, normalizeDailyBudget, normalizeSessionBudget, recordsOnLocalDay, sessionSpend } from './budget.ts'
 export {
   SEARCH_FETCH_CNY_PER_THOUSAND,
   SEARCH_FETCH_USD_PER_CALL,
   SEARCH_FETCH_USD_PER_THOUSAND,
   extractSearchFees,
 } from './search-fees.ts'
-export type { AdviceBudget, BudgetCurrency, BudgetLevel, SessionBudget, SessionBudgetConfig } from './budget.ts'
+export type { AdviceBudget, AdviceDailyBudget, BudgetCurrency, BudgetLevel, DailyBudget, DailyBudgetConfig, SessionBudget, SessionBudgetConfig } from './budget.ts'
 export { ADVICE_ROUTE, ADVICE_SAMPLE_LIMIT, buildAdvice, freshSessionUsage, medianTokenShape, medianTokens, recentPricedRequests } from './advice.ts'
 export { buildAdviceForSession, throwIfAborted } from './session-advice.ts'
 export { ADVISE_TOOL_DESCRIPTION, ADVISE_TOOL_NAME, createAdviseTool, currentModelFromAgent, presentAdviseCall, presentAdviseResult, registerAdviseTool, renderAdviseToolText, sessionIdFromExec, toAdviseToolPayload } from './advise-tool.ts'

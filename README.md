@@ -95,6 +95,17 @@ sessionBudget:
 
 估算卡片会显示已用 / 剩余，达到 80% 或下一轮可能越线时提示「接近预算上限」，并列出仍在预算内的步骤与最省的一步；聊天框下方折叠的估算按钮也会出现「接近预算 / 已超预算」。CNY 预算只在配置了 `usdToCny` 时才把 USD 花费折算进已用金额，否则标注「未含无法换算的另一币种花费」。
 
+可选的每日软预算（跨所有会话统计当天花费；仅提示，不会拦截或自动切换）。`currency` 为 `USD` 或 `CNY`，默认 `USD`；`timeZone` 决定「今天」按哪个时区的日历日计算，默认 `Asia/Shanghai`（北京时间，与 DeepSeek 峰谷日历一致），可改为任意 IANA 时区：
+
+```yaml
+dailyBudget:
+  currency: USD
+  amount: 5
+  timeZone: Asia/Shanghai
+```
+
+`/dsh-balance/api/advice` 会额外返回 `dailyBudget`：今日已用、剩余、`level`、`date`、`timeZone`、已读取的会话数 `sessions` 与无法读取的会话数 `skippedSessions`。混合币种花费只在配置了 `usdToCny` 时按该固定汇率折算，插件不会自行假设汇率。估算卡片、聊天框下方的估算面板和只读工具 `dsh_balance_advise` 都会显示今日预算；超出上限时显示「超出」金额，而不是「剩余 0」。
+
 还可用自定义费率替换内置价格（需完整的 USD 或 CNY 三项费率，`effectiveFrom` 可省略，默认立即生效；修改后需重启 Harness）：
 
 ```yaml

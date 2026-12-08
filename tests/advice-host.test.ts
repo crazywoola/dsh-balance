@@ -45,6 +45,7 @@ function host(options?: {
   usdToCny?: number
   allowRemote?: boolean
   sessionBudget?: { currency?: string; amount: number }
+  dailyBudget?: { currency?: string; amount: number; timeZone?: string }
 }) {
   const session: { header: SessionHeader; events: SessionEvent[]; revision?: string }[] = options?.sessions ?? [makeSession()]
   const routes = new Map<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>>()
@@ -71,6 +72,7 @@ function host(options?: {
     allowRemote: options?.allowRemote ?? false,
     ...(options?.usdToCny === undefined ? {} : { usdToCny: options.usdToCny }),
     ...(options?.sessionBudget === undefined ? {} : { sessionBudget: options.sessionBudget }),
+    ...(options?.dailyBudget === undefined ? {} : { dailyBudget: options.dailyBudget }),
   })
   return { handler: routes.get(ADVICE_ROUTE)!, routes, open, close, ctx }
 }
@@ -93,6 +95,32 @@ describe('advice Host route', () => {
     await host().handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session`, headers: { host: '127.0.0.1' } } as IncomingMessage, plain.result)
     expect(plain.value()).not.toHaveProperty('budget')
     expect(() => host({ sessionBudget: { currency: 'EUR', amount: 1 } })).toThrow(/sessionBudget/)
+  })
+
+  it('reports today\'s spend across all sessions for a configured daily budget (Asia/Shanghai day)', async () => {
+    const other = makeSession('other-session')
+    // 2026-09-09 17:00 UTC = 2026-09-10 01:00 Beijing: today in Asia/Shanghai, yesterday in UTC.
+    other.events = other.events.map(item => ({ ...item, time: Date.parse('2026-09-09T17:00:00Z') })) as SessionEvent[]
+    const older = makeSession('older-session')
+    older.events = older.events.map(item => ({ ...item, time: Date.parse('2026-09-09T10:00:00Z') })) as SessionEvent[]
+    const { handler } = host({ sessions: [makeSession(), other, older], dailyBudget: { amount: 2 } })
+    const res = response()
+    await handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session`, headers: { host: '127.0.0.1' } } as IncomingMessage, res.result)
+    const daily = res.value().dailyBudget as Record<string, unknown>
+    expect(daily).toMatchObject({ currency: 'USD', limit: 2, timeZone: 'Asia/Shanghai', date: '2026-09-10', sessions: 3, skippedSessions: 0 })
+    // live-session + other-session are today in Beijing; older-session is not.
+    // live-session 0.753 (off-peak) + other-session 0.887 (peak); older-session is yesterday in Beijing.
+    expect(daily.spent).toBeCloseTo(0.753 + 0.887)
+    expect(res.value()).not.toHaveProperty('budget')
+
+    const utc = host({ sessions: [makeSession(), other, older], dailyBudget: { amount: 2, timeZone: 'UTC' } })
+    const utcRes = response()
+    await utc.handler({ method: 'GET', url: `${ADVICE_ROUTE}?session=live-session`, headers: { host: '127.0.0.1' } } as IncomingMessage, utcRes.result)
+    expect(utcRes.value().dailyBudget).toMatchObject({ timeZone: 'UTC', date: '2026-09-10' })
+    // In UTC, other-session (2026-09-09 17:00 UTC) is yesterday too.
+    expect((utcRes.value().dailyBudget as { spent: number }).spent).toBeCloseTo(0.753)
+
+    expect(() => host({ dailyBudget: { amount: 1, timeZone: 'Nowhere/Land' } })).toThrow(/dailyBudget\.timeZone/)
   })
 
   it('returns a next-turn estimate without prompt text and prices configured official models', async () => {

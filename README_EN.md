@@ -93,6 +93,17 @@ sessionBudget:
 
 The advisor card shows spent / remaining, warns “close to the budget limit” at 80% used or when the next turn may cross the limit, and lists the steps that still fit plus the cheapest one. The collapsed dock toggle also shows “near budget / over budget”. A CNY budget only folds USD spend in when `usdToCny` is set; otherwise it says that spend in the other currency is excluded.
 
+An optional soft daily budget counts today's spend across **all** sessions (a hint only; it never blocks or switches anything). `currency` is `USD` or `CNY` (default `USD`). `timeZone` decides which calendar day counts as “today”; it defaults to `Asia/Shanghai` (Beijing time, the same calendar as DeepSeek peak hours) and accepts any IANA timezone:
+
+```yaml
+dailyBudget:
+  currency: USD
+  amount: 5
+  timeZone: Asia/Shanghai
+```
+
+`/dsh-balance/api/advice` then also returns `dailyBudget`: today's spent and remaining amounts, `level`, `date`, `timeZone`, the number of sessions read (`sessions`) and the number that could not be read (`skippedSessions`). Spend in the other currency is converted only with a configured `usdToCny`; the plugin does not invent an exchange rate. The advisor card, the composer-dock advisor and the read-only `dsh_balance_advise` tool show the daily budget. When a budget is exceeded, the line states how much it is **over** instead of “$0.00 left”.
+
 Replace built-in prices with custom rates (a complete USD or CNY triple is required; `effectiveFrom` is optional and defaults to immediate; restart Harness after changing them):
 
 ```yaml

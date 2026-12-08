@@ -403,6 +403,19 @@ function surfaceReplacementRange(event: SessionEvent): { startSeq: number; endSe
   return undefined
 }
 
+/**
+ * Surface nodes shadowed by a replacement: the cited `sourceEventSeqs` when the
+ * log lists them (authoritative, since a surface span is positional and its
+ * boundary seqs may be out of numeric order), otherwise the numeric seq span.
+ */
+function shadowedSeqs(event: SessionEvent, range: { startSeq: number; endSeq: number }): number[] {
+  const cited = eventRecord(event).sourceEventSeqs
+  if (Array.isArray(cited) && cited.length > 0 && cited.every(seq => typeof seq === 'number')) return cited as number[]
+  const seqs: number[] = []
+  for (let seq = Math.min(range.startSeq, range.endSeq); seq <= Math.max(range.startSeq, range.endSeq); seq += 1) seqs.push(seq)
+  return seqs
+}
+
 function callIdOf(event: SessionEvent): string | undefined {
   if (event.type === 'tool/call') {
     const id = event.data.callId
@@ -424,8 +437,11 @@ interface StepContext {
 
 /**
  * Walk a session log and return Search/Fetch fee rows for live (non-inherited)
- * tool results. Replaced surface nodes are dropped so a rewritten result is
- * not billed twice. Incomplete or unreadable outcomes stay `unknown` and cost $0.
+ * tool results. A tool result that was rewritten by a later `tool/result`
+ * surface replacement is dropped so it is not billed twice. A compaction or
+ * prune checkpoint (`user/message` with `surfaceOp: replace`) only hides the
+ * range from the model; the calls already ran and were billed, so their fees
+ * are kept. Incomplete or unreadable outcomes stay `unknown` and cost $0.
  */
 export function extractSearchFees(
   events: readonly SessionEvent[],
@@ -436,12 +452,13 @@ export function extractSearchFees(
   let latestProvider: string | null = null
   const callsById = new Map<string, { name: string; turn: number; step: number; seq: number; time: number }>()
   const results = new Map<number, SearchFeeCall>()
-  const replaced = new Set<number>()
+  // Nodes shadowed by a later tool/result replacement, keyed by that replacement.
+  const rewrites: { replacerSeq: number; shadowed: number[] }[] = []
 
   for (const event of events) {
     const range = surfaceReplacementRange(event)
-    if (range !== undefined) {
-      for (let seq = range.startSeq; seq <= range.endSeq; seq += 1) replaced.add(seq)
+    if (range !== undefined && event.type === 'tool/result') {
+      rewrites.push({ replacerSeq: event.seq, shadowed: shadowedSeqs(event, range) })
     }
     if (event.type === 'request/header' || event.type === 'request/context') {
       readLoggedWebProviders(event.data, logged)
@@ -492,8 +509,16 @@ export function extractSearchFees(
     results.set(event.seq, row)
   }
 
+  // Only a replacement that is itself a recorded Search/Fetch result supersedes
+  // the result it rewrote; a replacement by another tool's result cannot stand
+  // in for the billed call.
+  const rewritten = new Set<number>()
+  for (const rewrite of rewrites) {
+    if (!results.has(rewrite.replacerSeq)) continue
+    for (const seq of rewrite.shadowed) if (seq !== rewrite.replacerSeq) rewritten.add(seq)
+  }
   return [...results.entries()]
-    .filter(([seq]) => !replaced.has(seq))
+    .filter(([seq]) => !rewritten.has(seq))
     .map(([, row]) => row)
     .sort((left, right) => left.resultSeq - right.resultSeq)
 }

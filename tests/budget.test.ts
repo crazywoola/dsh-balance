@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAdvice } from '../src/advice.ts'
-import { evaluateBudget, normalizeSessionBudget, sessionSpend } from '../src/budget.ts'
+import { evaluateBudget, evaluateDailyBudget, normalizeDailyBudget, normalizeSessionBudget, recordsOnLocalDay, sessionSpend } from '../src/budget.ts'
 import type { UsageRequestRecord } from '../src/billing.ts'
 import { compareTime } from '../src/time-order.ts'
 
@@ -77,5 +77,64 @@ describe('compareTime with unparseable timestamps', () => {
     expect(sorted.slice(0, 2).sort()).toEqual(['also bad', 'garbage'])
     expect(sorted.slice(2)).toEqual(['2026-12-01T02:00:00+08:00', '2026-11-30T20:00:00Z', '2026-12-01T00:00:00Z'])
     expect(compareTime('garbage', 'also bad')).toBe(0)
+  })
+})
+
+describe('daily budget across sessions', () => {
+  it('validates config and defaults to USD and Asia/Shanghai', () => {
+    expect(normalizeDailyBudget(undefined)).toBeUndefined()
+    expect(normalizeDailyBudget({ amount: 3 })).toEqual({ currency: 'USD', amount: 3, timeZone: 'Asia/Shanghai' })
+    expect(normalizeDailyBudget({ currency: 'cny', amount: 20, timeZone: 'UTC' })).toEqual({ currency: 'CNY', amount: 20, timeZone: 'UTC' })
+    expect(() => normalizeDailyBudget({ currency: 'EUR', amount: 1 })).toThrow(/dailyBudget\.currency/)
+    expect(() => normalizeDailyBudget({ amount: -1 })).toThrow(/dailyBudget\.amount/)
+    expect(() => normalizeDailyBudget({ amount: 1, timeZone: 'Mars/Base' })).toThrow(/dailyBudget\.timeZone/)
+  })
+
+  it('counts "today" by the configured timezone, not UTC', () => {
+    // 2026-12-07 17:30 UTC is already 2026-12-08 01:30 in Beijing.
+    const late = record(1, { time: '2026-12-07T17:30:00.000Z', sessionId: 'a' })
+    const earlier = record(2, { time: '2026-12-07T10:00:00.000Z', sessionId: 'b' })
+    const at = new Date('2026-12-08T02:00:00Z') // 10:00 Beijing
+    const shanghai = recordsOnLocalDay([late, earlier], at, 'Asia/Shanghai')
+    expect(shanghai.date).toBe('2026-12-08')
+    expect(shanghai.records.map(item => item.sessionId)).toEqual(['a'])
+    const utc = recordsOnLocalDay([late, earlier], at, 'UTC')
+    expect(utc.date).toBe('2026-12-08')
+    expect(utc.records).toEqual([])
+  })
+
+  it('sums today across sessions and converts mixed currency only with usdToCny', () => {
+    const steps = [['now', est(0.05)], ['after-change', est(0.02)]] as Parameters<typeof evaluateBudget>[2]
+    const today = {
+      date: '2026-12-08',
+      sessions: 3,
+      skippedSessions: 0,
+      records: [
+        record(1, { sessionId: 'a', costUsd: 0.4 }),
+        record(2, { sessionId: 'b', costUsd: null, costCny: 3.5, billingStatus: 'priced' }),
+      ],
+    }
+    const budget = { currency: 'USD' as const, amount: 1, timeZone: 'Asia/Shanghai' }
+    const withoutRate = evaluateDailyBudget(budget, today, steps)
+    expect(withoutRate).toMatchObject({ spent: 0.4, spentPartial: true, date: '2026-12-08', timeZone: 'Asia/Shanghai', sessions: 3 })
+    const withRate = evaluateDailyBudget(budget, today, steps, 7)
+    expect(withRate.spent).toBeCloseTo(0.4 + 3.5 / 7)
+    expect(withRate.spentPartial).toBe(false)
+    expect(withRate.level).toBe('near')
+  })
+
+  it('is reported by buildAdvice only when a daily budget and today\'s spend are supplied', () => {
+    const records = [record(1)]
+    const at = new Date('2026-12-01T05:00:00Z')
+    expect(buildAdvice({ sessionId: 's', records, at }).dailyBudget).toBeUndefined()
+    const advice = buildAdvice({
+      sessionId: 's',
+      records,
+      at,
+      dailyBudget: { currency: 'USD', amount: 0.5, timeZone: 'Asia/Shanghai' },
+      dailySpend: { records: [record(1), record(2, { sessionId: 'other' })], date: '2026-12-01', sessions: 2, skippedSessions: 1 },
+    })
+    expect(advice.dailyBudget).toMatchObject({ limit: 0.5, spent: 0.2, sessions: 2, skippedSessions: 1, date: '2026-12-01' })
+    expect(advice.budget).toBeUndefined()
   })
 })

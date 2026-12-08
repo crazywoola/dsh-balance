@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AdviceApiResponse, AdviceBacktest, AdviceBudget, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
+import type { AdviceApiResponse, AdviceBacktest, AdviceBudget, AdviceDailyBudget, AdviceEstimate, AdviceStep, AdviceSuccess, CacheBreak, CompactionEvent } from '../advice.ts'
 import type { SearchFeeSummary } from '../search-fees.ts'
 import { displayAmount, displayTokens, formatClockTime } from './format.ts'
 import type { DshBalanceLocaleKey, LOCALE_NS } from './locales.ts'
@@ -36,10 +36,25 @@ export function latestCacheBreakOf(result: AdviceApiResponse | undefined): Cache
   return result?.ok === true ? result.cacheBreaks.find(item => item.latest && item.avoidable) : undefined
 }
 
-/** Budget level worth flagging on the collapsed dock (`near` or `over`), if a budget is configured. */
-export function budgetAlertOf(result: AdviceApiResponse | undefined): 'near' | 'over' | undefined {
-  const level = result?.ok === true ? result.budget?.level : undefined
-  return level === 'near' || level === 'over' ? level : undefined
+export interface BudgetAlert {
+  level: 'near' | 'over'
+  /** Which budget raised the alert: the per-session one, or the daily one across sessions. */
+  scope: 'session' | 'daily'
+}
+
+/**
+ * Budget level worth flagging on the collapsed dock (`near` or `over`), if a budget is configured.
+ * When both budgets are configured, the more severe level wins; ties name the daily budget,
+ * which covers every session.
+ */
+export function budgetAlertOf(result: AdviceApiResponse | undefined): BudgetAlert | undefined {
+  if (result?.ok !== true) return undefined
+  const rank = (level: string | undefined) => level === 'over' ? 2 : level === 'near' ? 1 : 0
+  const session = rank(result.budget?.level)
+  const daily = rank(result.dailyBudget?.level)
+  if (session === 0 && daily === 0) return undefined
+  if (daily >= session) return { level: daily === 2 ? 'over' : 'near', scope: 'daily' }
+  return { level: session === 2 ? 'over' : 'near', scope: 'session' }
 }
 
 function combined(estimate: Pick<AdviceEstimate, 'costUsd' | 'costCny' | 'combinedCny'>, rate: number | null | undefined): number | null {
@@ -191,6 +206,7 @@ function CompactAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
         </span>
       ))}
       {advice.budget === undefined ? null : <BudgetLine compact budget={advice.budget} t={t} locale={locale} />}
+      {advice.dailyBudget === undefined ? null : <BudgetLine compact budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} />}
       <SearchFeesNote compact fees={advice.searchFees} t={t} locale={locale} />
       <div className="dsh-advice-note">{t('advice.estimateOnly')}</div>
       <div className="dsh-advice-note dsh-advice-tool-hint">{t('advice.toolHint')}</div>
@@ -252,21 +268,40 @@ function CompactionRow({ item, t, usdToCny, locale }: { item: CompactionEvent; t
   )
 }
 
-/** Soft session-budget status plus the step that still fits; advice only. */
-function BudgetLine({ budget, t, locale, compact = false }: { budget: AdviceBudget; t: AdviceCardProps['t']; locale: string; compact?: boolean }) {
+/** Remaining balance of a budget, or how far over the limit it is when spent exceeds it. */
+export function budgetBalance(budget: Pick<AdviceBudget, 'remaining'>): { over: boolean; amount: number } {
+  return budget.remaining < 0 ? { over: true, amount: -budget.remaining } : { over: false, amount: budget.remaining }
+}
+
+/** Soft budget status (session or daily across sessions) plus the step that still fits; advice only. */
+function BudgetLine({ budget, t, locale, compact = false, daily }: {
+  budget: AdviceBudget
+  t: AdviceCardProps['t']
+  locale: string
+  compact?: boolean
+  /** Set for the daily budget across all sessions. */
+  daily?: Pick<AdviceDailyBudget, 'timeZone' | 'date' | 'skippedSessions'>
+}) {
   const money = (value: number) => displayAmount(String(value), budget.currency, locale)
   const share = `${Math.round(budget.usedShare * 100)}%`
   const stepName = (step: AdviceStep) => t(`advice.step.${step}` as DshBalanceLocaleKey)
-  const head = t('advice.budget', { spent: money(budget.spent), limit: money(budget.limit), share, remaining: money(Math.max(budget.remaining, 0)) })
+  const balance = budgetBalance(budget)
+  const values = { spent: money(budget.spent), limit: money(budget.limit), share, remaining: money(balance.amount) }
+  const head = daily === undefined
+    ? t(balance.over ? 'advice.budget.over' : 'advice.budget', values)
+    : t(balance.over ? 'advice.dailyBudget.over' : 'advice.dailyBudget', { ...values, date: daily.date, timeZone: daily.timeZone })
   const level = t(`advice.budget.level.${budget.level}` as DshBalanceLocaleKey)
   const detail = budget.level === 'ok' ? null
     : budget.stepsWithinBudget.length === 0 ? t('advice.budget.none')
       : t('advice.budget.fits', { steps: budget.stepsWithinBudget.map(stepName).join(' · ') })
   return (
-    <div className={compact ? 'dsh-advice-note dsh-advice-budget' : 'dsh-advice-budget'} data-budget-level={budget.level}>
+    <div className={compact ? 'dsh-advice-note dsh-advice-budget' : 'dsh-advice-budget'} data-budget-level={budget.level} data-budget-scope={daily === undefined ? 'session' : 'daily'}>
       <p className="dsh-advice-meta">
         {head} · <strong>{level}</strong>{budget.spentPartial ? ` ${t('advice.budget.partial')}` : ''}
       </p>
+      {daily !== undefined && daily.skippedSessions > 0 ? (
+        <p className="dsh-advice-meta">{t('advice.dailyBudget.skipped', { count: daily.skippedSessions })}</p>
+      ) : null}
       {detail === null ? null : <p className="dsh-advice-meta">{detail}</p>}
       {budget.suggested === undefined || budget.suggestedCost === undefined ? null : (
         <p className="dsh-advice-meta">{t('advice.budget.suggest', { step: stepName(budget.suggested), cost: money(budget.suggestedCost) })}</p>
@@ -314,6 +349,7 @@ function PanelAdvice({ advice, t, usdToCny, locale, loading, onRefresh }: {
       </p>
       {advice.backtest === undefined ? null : <BacktestLine backtest={advice.backtest} t={t} />}
       {advice.budget === undefined ? null : <BudgetLine budget={advice.budget} t={t} locale={locale} />}
+      {advice.dailyBudget === undefined ? null : <BudgetLine budget={advice.dailyBudget} daily={advice.dailyBudget} t={t} locale={locale} />}
       <SearchFeesNote fees={advice.searchFees} t={t} locale={locale} />
       {advice.tokenShape === null ? null : (
         <p className="dsh-advice-meta">{t('advice.shape', {

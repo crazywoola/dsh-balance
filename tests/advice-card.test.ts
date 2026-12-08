@@ -5,7 +5,7 @@ import { AdviceCard, adviceMissingHintKey, budgetAlertOf, formatCostParts, Searc
 import { overrideTemplate, PricingCoverage, PricingGaps } from '../src/client/BillingTab.tsx'
 import { UsagePage } from '../src/client/UsagePage.tsx'
 import type { UsagePageProps } from '../src/client/UsagePage.tsx'
-import type { AdviceSuccess } from '../src/advice.ts'
+import type { AdviceApiResponse, AdviceSuccess } from '../src/advice.ts'
 import { readFileSync } from 'node:fs'
 import { en, zh } from '../src/client/locales.ts'
 import { zhTW } from '../src/client/locales-zh-tw.ts'
@@ -332,13 +332,53 @@ describe('session budget hint', () => {
     expect(body).toContain(t('advice.budget.level.near'))
     expect(body).toContain('Cheapest next step')
     act(() => { card.unmount() })
-    expect(budgetAlertOf(advice)).toBe('near')
+    expect(budgetAlertOf(advice)).toEqual({ level: 'near', scope: 'session' })
     expect(budgetAlertOf(emptyAdvice({ budget: { ...budget, level: 'ok' } }))).toBeUndefined()
     expect(budgetAlertOf(emptyAdvice())).toBeUndefined()
     expect(budgetAlertOf({ ok: false, code: 'UPSTREAM_UNAVAILABLE', message: '' })).toBeUndefined()
   })
 })
 
+
+describe('daily budget hint and over-budget copy', () => {
+  beforeEach(() => { vi.stubGlobal('window', globalThis) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const sessionOver = { currency: 'USD' as const, limit: 1, spent: 1.12, remaining: -0.12, usedShare: 1.12, level: 'over' as const, spentPartial: false, stepsWithinBudget: [] }
+  const daily = { currency: 'USD' as const, limit: 5, spent: 4.2, remaining: 0.8, usedShare: 0.84, level: 'near' as const, spentPartial: false, stepsWithinBudget: ['now' as const], timeZone: 'Asia/Shanghai', date: '2026-12-08', sessions: 3, skippedSessions: 0 }
+
+  async function render(advice: AdviceApiResponse): Promise<string> {
+    const loadAdvice = vi.fn().mockResolvedValue(advice)
+    let card!: ReturnType<typeof create>
+    await act(async () => { card = create(createElement(AdviceCard, { sessionId: 'session-a', loadAdvice, t })) })
+    const body = JSON.stringify(card.toJSON())
+    act(() => { card.unmount() })
+    return body
+  }
+
+  it('says how far over the limit a budget is instead of "$0.00 left"', async () => {
+    const body = await render(emptyAdvice({ budget: sessionOver }))
+    expect(body).toContain('over by $0.12')
+    expect(body).not.toContain('$0.00 left')
+  })
+
+  it('shows the daily budget across sessions with its date and timezone', async () => {
+    const body = await render(emptyAdvice({ dailyBudget: daily }))
+    expect(body).toContain('Daily budget (all sessions, 2026-12-08 Asia/Shanghai)')
+    expect(body).toContain('$4.20')
+    expect(body).toContain('$0.80 left')
+    expect(body).not.toContain('could not be read')
+    const skipped = await render(emptyAdvice({ dailyBudget: { ...daily, skippedSessions: 2 } }))
+    expect(skipped).toContain('2 session(s) could not be read')
+  })
+
+  it('flags the more severe of the session and daily budgets on the dock', () => {
+    expect(budgetAlertOf(emptyAdvice({ dailyBudget: daily }))).toEqual({ level: 'near', scope: 'daily' })
+    expect(budgetAlertOf(emptyAdvice({ budget: sessionOver, dailyBudget: daily }))).toEqual({ level: 'over', scope: 'session' })
+    expect(budgetAlertOf(emptyAdvice({ budget: { ...sessionOver, level: 'near', remaining: 0.1 }, dailyBudget: { ...daily, level: 'near' } }))).toEqual({ level: 'near', scope: 'daily' })
+    expect(budgetAlertOf(emptyAdvice({ dailyBudget: { ...daily, level: 'ok' } }))).toBeUndefined()
+  })
+})
 
 function bind(dict: Record<string, string>) {
   return (key: string, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce(

@@ -57,6 +57,7 @@ function toolResult(
     meta?: unknown
     text?: string
     surfaceOp?: unknown
+    sourceEventSeqs?: number[]
   } = {},
 ): SessionEvent {
   const turn = options.turn ?? 1
@@ -72,7 +73,10 @@ function toolResult(
     turn, step, message,
     ...(options.error === undefined ? {} : { error: options.error }),
     ...(options.meta === undefined ? {} : { meta: options.meta }),
-  }, seq, at, options.surfaceOp === undefined ? {} : { surfaceOp: options.surfaceOp })
+  }, seq, at, {
+    ...(options.surfaceOp === undefined ? {} : { surfaceOp: options.surfaceOp }),
+    ...(options.sourceEventSeqs === undefined ? {} : { sourceEventSeqs: options.sourceEventSeqs }),
+  })
 }
 
 const usage = { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
@@ -198,6 +202,72 @@ describe('extractSearchFees', () => {
     const fees = extractSearchFees(events, 4)
     expect(fees).toHaveLength(1)
     expect(fees[0]).toMatchObject({ callId: 'live', resultSeq: 6, status: 'billed', costUsd: FEE })
+  })
+
+  it('keeps billed Search/Fetch fees after a compaction checkpoint shadows the tool result', () => {
+    const base = [
+      header(0, after, 'stepfun', 'step-5'),
+      stepStart(1, after),
+      assistant(2, after, usage, 1, 0, 'stepfun', 'step-5'),
+      toolCall(3, after, 'web_search', 's1'),
+      toolResult(4, after, 's1', { meta: { card: 'web', kind: 'search', sources: [{ url: 'https://a' }], truncated: false } }),
+    ]
+    // A successful compaction appends a user/message checkpoint that replaces the
+    // older surface range; the raw tool result stays in the log and was billed.
+    const compacted = [
+      ...base,
+      event('user/message', { role: 'user', content: [{ type: 'text', text: 'summary' }] }, 5, after, {
+        surfaceOp: { op: 'replace', startSeq: 2, endSeq: 4 },
+        sourceEventSeqs: [2, 4],
+      }),
+    ]
+    expect(extractSearchFees(compacted)).toHaveLength(1)
+    const before = extractSessionUsage('s', 0, base, { timeZone: 'UTC' })
+    const records = extractSessionUsage('s', 0, compacted, { timeZone: 'UTC' })
+    expect(records[0]?.searchFees).toMatchObject({ billedCalls: 1, costUsd: FEE })
+    expect(records[0]?.costUsd).toBe(before[0]?.costUsd)
+    expect(records[0]?.costUsd).toBe(FEE)
+    const { summary } = aggregateBilling([{ sessionId: 's', title: 'S', inheritedEventCount: 0, events: compacted }], { timeZone: 'UTC' })
+    expect(summary.totals.costUsd).toBe(FEE)
+    expect(summary.totals.searchFees).toMatchObject({ billedCalls: 1, costUsd: FEE })
+  })
+
+  it('does not drop a billed call when a non-search tool result replacement shadows it', () => {
+    const events = [
+      header(0, after, 'stepfun', 'step-5'),
+      stepStart(1, after),
+      assistant(2, after, usage, 1, 0, 'stepfun', 'step-5'),
+      toolCall(3, after, 'web_search', 's1'),
+      toolResult(4, after, 's1', { meta: { card: 'web', kind: 'search', sources: [{ url: 'https://a' }], truncated: false } }),
+      event('tool/result', { turn: 1, step: 0, message: { role: 'tool', toolCallId: 'other', source: { kind: 'tool', callId: 'other' }, content: [] } }, 5, after, {
+        surfaceOp: { op: 'replace', startSeq: 4, endSeq: 4 },
+      }),
+    ]
+    expect(extractSearchFees(events).map(fee => fee.callId)).toEqual(['s1'])
+  })
+
+  it('uses cited sourceEventSeqs when a tool/result rewrite has out-of-order span boundaries', () => {
+    const events = [
+      header(0, after, 'stepfun', 'step-5'),
+      stepStart(1, after),
+      toolCall(2, after, 'web_search', 's1'),
+      toolResult(3, after, 's1', { meta: { card: 'web', kind: 'search', sources: [{ url: 'https://a' }], truncated: false } }),
+      toolResult(4, after, 's1', {
+        meta: { card: 'web', kind: 'search', sources: [{ url: 'https://a' }], truncated: false },
+        surfaceOp: { op: 'replace', startSeq: 9, endSeq: 3 },
+      }),
+    ]
+    // Cited sources are absent here, so the numeric span (3..9) covers seq 3.
+    expect(extractSearchFees(events).map(fee => fee.resultSeq)).toEqual([4])
+    const cited = [
+      ...events.slice(0, 4),
+      toolResult(4, after, 's1', {
+        meta: { card: 'web', kind: 'search', sources: [{ url: 'https://a' }], truncated: false },
+        surfaceOp: { op: 'replace', startSeq: 9, endSeq: 8 },
+        sourceEventSeqs: [3],
+      }),
+    ]
+    expect(extractSearchFees(cited).map(fee => fee.resultSeq)).toEqual([4])
   })
 
   it('defaults DeepSeek models to free server-side after the cutoff and other models to the billed API', () => {

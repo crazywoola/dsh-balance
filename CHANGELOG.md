@@ -8,6 +8,17 @@ for features, patch for fixes). Full notes for each version are on the
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-08
+
+### Added
+- [Feature] Daily budget across sessions. Set `dailyBudget: { currency: USD | CNY, amount, timeZone? }` and the advisor reports today's spend across all stored sessions: spent / remaining, `ok` / `near` / `over`, the steps that still fit, and the cheapest step, plus the `date`, `timeZone`, sessions read and sessions skipped. “Today” is the calendar day in `timeZone`, which defaults to `Asia/Shanghai` (Beijing time, the same calendar as DeepSeek peak hours). Mixed-currency spend is converted only with a configured `usdToCny`. Returned as `dailyBudget` by `/dsh-balance/api/advice` and by the read-only `dsh_balance_advise` tool; advice only, nothing is blocked. The per-session `sessionBudget` is unchanged.
+
+### Changed
+- [UX] An exceeded session or daily budget now says how far over the limit it is (“over by $0.12” / 「超出 US$0.12」) instead of “$0.00 left”, which hid the overage. The daily-budget line names its date and timezone, and notes sessions that could not be read. The collapsed composer-dock toggle flags the more severe of the two budgets, labelled “near daily budget” / “over daily budget” when the daily one raised it (zh / zh-TW / en).
+
+### Fixed
+- [Bugfix] Billed Search/Fetch calls disappeared from usage totals, session spend, budgets and advice after a compaction. Compaction writes a `user/message` checkpoint whose `surfaceOp: replace` shadows the older range, and Search/Fetch extraction treated every shadowed tool result as deleted, although the calls had already run and been billed. Only a later `tool/result` replacement that is itself a recorded Search/Fetch result (a rewritten result) now supersedes the earlier one, and the shadowed nodes come from the replacement's cited `sourceEventSeqs` when present (regression tests added).
+
 ## [0.27.0] - 2026-12-07
 
 ### Added
