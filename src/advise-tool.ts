@@ -1,5 +1,5 @@
 import type { AdviceCaveat, AdviceEstimate, AdvicePeriod, AdviceStep, AdviceSuccess } from './advice.ts'
-import type { AdviceBudget } from './budget.ts'
+import type { AdviceBudget, AdviceDailyBudget } from './budget.ts'
 import type { BillingUsage } from './billing.ts'
 import { buildAdviceForSession } from './session-advice.ts'
 import type { SessionAdviceRequest } from './session-advice.ts'
@@ -80,6 +80,7 @@ export interface AdviseToolPayload {
     status: AdviceSuccess['coverage']['status']
   }
   budget?: Pick<AdviceBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost'>
+  dailyBudget?: Pick<AdviceDailyBudget, 'currency' | 'limit' | 'spent' | 'remaining' | 'usedShare' | 'level' | 'spentPartial' | 'suggested' | 'suggestedCost' | 'timeZone' | 'date' | 'sessions' | 'skippedSessions'>
   caveats: AdviceCaveat[]
 }
 
@@ -156,8 +157,29 @@ export function toAdviseToolPayload(advice: AdviceSuccess): AdviseToolPayload {
         ...(advice.budget.suggestedCost === undefined ? {} : { suggestedCost: advice.budget.suggestedCost }),
       },
     }),
+    ...(advice.dailyBudget === undefined ? {} : {
+      dailyBudget: {
+        currency: advice.dailyBudget.currency,
+        limit: advice.dailyBudget.limit,
+        spent: advice.dailyBudget.spent,
+        remaining: advice.dailyBudget.remaining,
+        usedShare: advice.dailyBudget.usedShare,
+        level: advice.dailyBudget.level,
+        spentPartial: advice.dailyBudget.spentPartial,
+        ...(advice.dailyBudget.suggested === undefined ? {} : { suggested: advice.dailyBudget.suggested }),
+        ...(advice.dailyBudget.suggestedCost === undefined ? {} : { suggestedCost: advice.dailyBudget.suggestedCost }),
+        timeZone: advice.dailyBudget.timeZone,
+        date: advice.dailyBudget.date,
+        sessions: advice.dailyBudget.sessions,
+        skippedSessions: advice.dailyBudget.skippedSessions,
+      },
+    }),
     caveats: [...advice.caveats],
   }
+}
+
+function roundText(value: number): string {
+  return String(Math.round(value * 1_000_000) / 1_000_000)
 }
 
 function formatCost(estimate: AdviseEstimateView): string {
@@ -188,7 +210,15 @@ export function renderAdviseToolText(payload: AdviseToolPayload): string {
   lines.push(formatStep('/compact now', payload.compact, payload.cheapest, 'compact'))
   if (payload.budget !== undefined) {
     const suggested = payload.budget.suggested === undefined ? '' : ` Suggested: ${payload.budget.suggested}.`
-    lines.push(`Budget ${payload.budget.currency} ${payload.budget.spent} / ${payload.budget.limit} (${payload.budget.level}), remaining ${payload.budget.remaining}.${suggested}`)
+    const balance = payload.budget.remaining < 0 ? `over by ${roundText(-payload.budget.remaining)}` : `remaining ${payload.budget.remaining}`
+    lines.push(`Budget ${payload.budget.currency} ${payload.budget.spent} / ${payload.budget.limit} (${payload.budget.level}), ${balance}.${suggested}`)
+  }
+  if (payload.dailyBudget !== undefined) {
+    const daily = payload.dailyBudget
+    const suggested = daily.suggested === undefined ? '' : ` Suggested: ${daily.suggested}.`
+    const skipped = daily.skippedSessions > 0 ? ` ${daily.skippedSessions} session(s) could not be read.` : ''
+    const balance = daily.remaining < 0 ? `over by ${roundText(-daily.remaining)}` : `remaining ${daily.remaining}`
+    lines.push(`Daily budget across all sessions (${daily.date}, ${daily.timeZone}) ${daily.currency} ${daily.spent} / ${daily.limit} (${daily.level}), ${balance}.${suggested}${skipped}`)
   }
   if (payload.caveats.length > 0) lines.push(`Caveats: ${payload.caveats.join(', ')}.`)
   return lines.join('\n')
@@ -259,6 +289,7 @@ const OUTPUT_SCHEMA = {
     compact: { type: 'object', additionalProperties: true },
     coverage: { type: 'object', additionalProperties: true },
     budget: { type: 'object', additionalProperties: true },
+    dailyBudget: { type: 'object', additionalProperties: true },
     caveats: { type: 'array', items: { type: 'string' } },
   },
 }

@@ -72,6 +72,8 @@ pnpm preview
 
 配置 `sessionBudget`（`currency` 为 USD 或 CNY，`amount` 为上限）后，`/dsh-balance/api/advice` 会返回 `budget`：已用、剩余、`level`（`ok` / `near` / `over`）、仍在预算内的步骤 `stepsWithinBudget`，以及非 `ok` 时最省的 `suggested` 步骤。已用达到 80%，或「继续」这一轮会超出剩余预算，即为 `near`；已用不少于上限为 `over`。仅作提示，不会拦截请求。
 
+配置 `dailyBudget`（`currency`、`amount`，可选 `timeZone`，默认 `Asia/Shanghai`）后，同一响应还会返回 `dailyBudget`，统计所有已存储会话在今天的花费。「今天」按响应时间在 `timeZone` 中的日历日计算：例如北京时间 01:00 的请求计入当天，即使此时 UTC 仍是前一天。分叉会话不会重复计算继承的请求。无法读取的会话记入 `skippedSessions`，不会导致估算失败。
+
 ## 回测
 
 对每个已计价请求，卡片用它之前最多 8 次同模型请求的 token 中位数估算「如果这一轮也这样估」的费用，再与实际费用比较（至少需要 3 次同模型历史、3 个可比较的轮次）。显示最近 20 轮的中位绝对误差、误差在 ±25% 内的占比，以及偏差方向（中位偏差在 ±5% 内视为无明显偏差）。中位误差 ≤15% 为「可信度高」，≤35% 为「可信度一般」，更大则提示仅作粗略参考。用相对误差比较，因此 USD 与 CNY 会话都适用。回测只反映本会话过去的表现，不保证下一轮。

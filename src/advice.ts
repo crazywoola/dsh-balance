@@ -10,8 +10,8 @@ import { detectCacheBreaks } from './cache-breaks.ts'
 import { detectCompactions } from './compactions.ts'
 import type { CompactionEvent } from './compactions.ts'
 import type { CacheBreak } from './cache-breaks.ts'
-import { evaluateBudget } from './budget.ts'
-import type { AdviceBudget, SessionBudget } from './budget.ts'
+import { evaluateBudget, evaluateDailyBudget } from './budget.ts'
+import type { AdviceBudget, AdviceDailyBudget, DailyBudget, DailySpend, SessionBudget } from './budget.ts'
 import { addUsdToolFee, medianSampleToolFeeUsd, sessionSearchFeeSummary, type SearchFeeSummary } from './search-fees.ts'
 import { isTokenerOffPeak, TOKENER_OFFPEAK_VALID_THROUGH } from './tokener-pricing.ts'
 
@@ -29,7 +29,7 @@ const ADVICE_CATALOG_MODELS: Readonly<Record<string, readonly string[]>> = {
 }
 
 export { medianTokens, medianTokenShape }
-export type { AdviceBacktest, AdviceBudget }
+export type { AdviceBacktest, AdviceBudget, AdviceDailyBudget }
 export type { CacheBreak, CacheBreakCause } from './cache-breaks.ts'
 export type { CompactionEvent, CompactionStatus } from './compactions.ts'
 
@@ -98,6 +98,8 @@ export interface AdviceSuccess {
   backtest?: AdviceBacktest
   /** Soft session-budget status; omitted when no `sessionBudget` is configured. Advice only. */
   budget?: AdviceBudget
+  /** Soft daily-budget status across all sessions; omitted when no `dailyBudget` is configured. Advice only. */
+  dailyBudget?: AdviceDailyBudget
   cacheSavings?: { costUsd: number | null; costCny?: number; combinedCny: number | null }
   /** Session Search/Fetch activity; omitted when the session has no such calls, or on older cached advice. */
   searchFees?: SearchFeeSummary
@@ -121,6 +123,10 @@ export interface AdviceInput {
   usdToCny?: number
   /** Soft per-session budget to report against. */
   sessionBudget?: SessionBudget
+  /** Soft daily budget across sessions. */
+  dailyBudget?: DailyBudget
+  /** Today's records across all sessions, loaded only when `dailyBudget` is configured. */
+  dailySpend?: DailySpend
   at?: Date
   sampleLimit?: number
 }
@@ -432,6 +438,8 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
   const backtest = backtestAdvice(input.records, overrides, sampleLimit)
   const budget = input.sessionBudget === undefined ? undefined
     : evaluateBudget(input.sessionBudget, input.records, [['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]], usdToCny)
+  const dailyBudget = input.dailyBudget === undefined || input.dailySpend === undefined ? undefined
+    : evaluateDailyBudget(input.dailyBudget, input.dailySpend, [['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]], usdToCny)
   const cheapest = cheapestStep([['now', nowPriced], ['after-change', afterPriced], ['fresh', fresh], ['compact', compact]])
 
   // Catalog versions are collected from estimates actually shown, not unused tables.
@@ -462,6 +470,7 @@ export function buildAdvice(input: AdviceInput): AdviceSuccess {
     compactions: detectCompactions(input.records, overrides),
     ...(backtest === undefined ? {} : { backtest }),
     ...(budget === undefined ? {} : { budget }),
+    ...(dailyBudget === undefined ? {} : { dailyBudget }),
     ...(now !== undefined && fresh !== undefined ? { cacheSavings: savings(now, fresh) } : {}),
     ...(searchFees === undefined ? {} : { searchFees }),
     ...(typicalToolFeeUsd === undefined ? {} : { typicalToolFeeUsd }),
